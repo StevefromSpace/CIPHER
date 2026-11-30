@@ -74,12 +74,14 @@ class VoiceLoop:
     def __init__(self, mic, vad, stt, tts, link, trigger, *, guard: Optional[EchoGuard] = None,
                  session: str = "voice", poll_s: float = 0.05, end_silence_frames: int = 1,
                  barge_frames: int = 2, listen_timeout_frames: int = 400,
+                 max_utterance_frames: int = 940,  # ~30 s at 32 ms frames; caps one endless utterance
                  on_state: Optional[Callable[[State], None]] = None, say: Optional[Callable[[str], None]] = None):
         self.mic, self.vad, self.stt, self.tts, self.link, self.trigger = mic, vad, stt, tts, link, trigger
         self.guard = guard or EchoGuard()
         self.session, self.poll_s = session, poll_s
         self.end_silence_frames, self.barge_frames = end_silence_frames, barge_frames
         self.listen_timeout_frames = listen_timeout_frames
+        self.max_utterance_frames = max_utterance_frames
         self._on_state = on_state
         self._say = say or (lambda msg: None)  # status messages for the human
         self.state = State.IDLE
@@ -134,6 +136,8 @@ class VoiceLoop:
         if frame and self.vad.is_speech(frame, False):
             self._buf.append(frame)
             self._heard, self._silence = True, 0
+            if len(self._buf) >= self.max_utterance_frames:
+                self._finish_utterance()
         elif self._heard:
             self._silence += 1
             if self._silence >= self.end_silence_frames:

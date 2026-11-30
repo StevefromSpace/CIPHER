@@ -31,6 +31,9 @@ python -m pip install faster-whisper sounddevice
 - Choose the model with `--stt-model`, for example `python -m integrations.voice --cipher <exe> --stt-model tiny.en` (default `base.en`). It accepts a faster-whisper model name or a local model directory; a local directory avoids any download.
 - The first load prints `[voice] loading STT model <name> (first use may download it from the internet)` to stderr.
 - CPU only: use `device="cpu"`, `compute_type="int8"`.
+- Optional: `FasterWhisperStt(hotwords="CIPHER Synora", vad_filter=True)` biases recognition toward those names (hotwords imply `vad_filter`); both are skipped silently if the installed faster-whisper lacks the argument.
+- `VoiceLoop(max_utterance_frames=940)` force-ends one utterance after about 30 s of speech so a noisy room cannot buffer forever.
+- STT/TTS adapters expose `last_error()`; `doctor.run_doctor(root, adapters={"STT": stt, "TTS": tts})` prints it, answering "why is voice silent".
 
 ## 3. Push-to-talk, no VAD
 
