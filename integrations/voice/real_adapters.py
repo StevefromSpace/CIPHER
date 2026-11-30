@@ -60,6 +60,26 @@ class SileroVad:
         return prob >= (self._hi if raised else self._lo)
 
 
+class EnergyVad:
+    """No-model fallback VAD: RMS above an adaptive noise floor. Needs only numpy.
+    shortcut: crude (loud noise counts as speech, whispers can be missed); use SileroVad where torch installs."""
+
+    def __init__(self, factor: float = 3.0, raised_factor: float = 6.0, min_rms: float = 300.0):
+        self._np = _need("numpy", "numpy")
+        self._f, self._hi, self._min = factor, raised_factor, min_rms
+        self._floor = min_rms / 2
+
+    def is_speech(self, frame: bytes, raised: bool = False) -> bool:
+        if len(frame) != FRAME * 2:
+            return False
+        pcm = self._np.frombuffer(frame, dtype=self._np.int16).astype(self._np.float32)
+        rms = float(self._np.sqrt(self._np.mean(pcm * pcm)))
+        loud = rms >= max(self._min, self._floor * (self._hi if raised else self._f))
+        if not loud:  # only quiet frames update the floor, so speech never raises it
+            self._floor = 0.95 * self._floor + 0.05 * rms
+        return loud
+
+
 class FasterWhisperStt:
     def __init__(self, model: str = "base.en"):
         """`model` is a faster-whisper model name (downloaded on first use) or a local model directory."""

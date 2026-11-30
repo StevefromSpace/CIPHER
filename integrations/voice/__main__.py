@@ -12,7 +12,12 @@ from .text_adapters import AlwaysTrigger, PrintTts, TextMic, TextStt, TextVad
 def build_real(args):
     """Returns (mic, vad, stt, tts, trigger); raises AdapterUnavailable if mic/VAD/STT can't be built."""
     from . import real_adapters as ra
-    mic, vad, stt = ra.SoundDeviceMic(), ra.SileroVad(), ra.FasterWhisperStt(args.stt_model)
+    mic = ra.SoundDeviceMic()
+    try:
+        vad = ra.SileroVad()
+    except ra.AdapterUnavailable:
+        vad = ra.EnergyVad()  # torch/silero often has no wheel for new Python versions
+    stt = ra.FasterWhisperStt(args.stt_model)
     tts = None
     for make in ((lambda: ra.PiperTts(args.piper_model)) if args.piper_model else None, ra.SapiTts):
         if make is None:
