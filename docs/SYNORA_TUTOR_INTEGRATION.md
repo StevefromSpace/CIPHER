@@ -8,8 +8,13 @@ Goal: use CIPHER as the text "brain" of a voice tutor inside the external app
 Synora. Synora does speech-to-text (STT) and text-to-speech (TTS); CIPHER turns
 a transcribed utterance into a short, speakable tutor reply.
 
-Non-goals: audio in CIPHER, HTTP server, tool use in tutor mode, cloud models,
-new dependencies, any use of `EventMessage` (reserved for the voice path in
+CIPHER is an ALTERNATIVE backend inside Synora, not the primary one: Synora
+keeps its own default path, and CIPHER is used where local, provider-independent
+operation is wanted.
+
+Non-goals: audio in CIPHER, HTTP server, tool use in tutor mode, new
+dependencies, mandatory cloud use (an OPTIONAL, off-by-default cloud fallback
+is slice S6, see `docs/CLOUD_FALLBACK.md`), any use of `EventMessage` (reserved for the voice path in
 `docs/ROADMAP.md`, line ~202; this plan stays text-only on purpose).
 
 We have no Synora source. Assumption: Synora can spawn a child process and
@@ -50,6 +55,9 @@ Response: `{"id":"7","text":"A fraction is ...","status":"ok"}`
 | `busy` | one request already in flight | "one moment" |
 | `timeout` | backend exceeded `tutor_timeout_seconds` | speakable retry prompt |
 | `backend_unavailable` | Ollama down or model missing | speakable fallback |
+
+An optional `"source":"cloud"` field appears only when the S6 cloud fallback
+produced the reply (`docs/CLOUD_FALLBACK.md`).
 
 Rules: strictly one response per request, echoing `id`; stdout carries only
 protocol lines, logs go to stderr/the existing logger; EOF on stdin exits 0;
@@ -130,6 +138,7 @@ Each slice is one small PR with its own tests; owner merges.
 | S3 | persona prompt, sanitizer, tutor state in memory | sanitizer and permission tests pass; no free text persisted |
 | S4 | hardening: LRU sessions, `busy`, timeouts, config keys | fault tests (backend down, timeout) return speakable text |
 | S5 | `integrations/synora/` mock client + contract doc, real-model check | mock client drives serve end to end; owner records real `qwen2.5:3b` latency and quality |
+| S6 | optional cloud fallback via loopback proxy, off by default (`docs/CLOUD_FALLBACK.md`) | scripted-backend tests only, no live call in CI; starts only after the owner approvals in CLOUD_FALLBACK.md section 6 |
 
 | Week | Dates | Work |
 |------|-------|------|
@@ -137,11 +146,13 @@ Each slice is one small PR with its own tests; owner merges.
 | 2 | 12-07 to 12-13 | S2 |
 | 3 | 12-14 to 12-20 | S3 |
 | 4 | 12-21 to 12-27 | S4, S5 |
+| S6 | unscheduled | owner-gated, outside the 12-29 deadline scope |
 | buffer | 12-28, 12-29 | fixes, real-model run with Synora, no new scope |
 
 Cut order if behind: (1) sample client in S5, (2) LRU and `busy` in S4,
 (3) state persistence in S3 (keep in-process state), (4) sanitizer (Synora
-strips markdown itself). Never cut: S1, history bounds, the REPL isolation
+strips markdown itself). S6 is outside the cut order: skipped unless the owner approves it.
+Never cut: S1, history bounds, the REPL isolation
 test, the real-model check.
 
 ## 6. Risks
