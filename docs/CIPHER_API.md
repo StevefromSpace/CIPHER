@@ -123,7 +123,7 @@ Read from `cipher.conf` (parsed in `src/config.cpp`). Defaults are in code.
 - The client does speech-to-text and text-to-speech. It passes CIPHER the
   transcript as `text` and speaks the returned `text`.
 - Replies are plain text. Ask the backend for short spoken sentences, and let
-  the client strip markdown if it needs to. The reply sanitizer is built (S3) and runs on every reply.
+  the client strip markdown if it needs to. The reply sanitizer is built (S3) and runs on every reply. It also removes code: fenced blocks, code-looking lines and sentences, and sentences that only announce code (\"Here's a simple script\"); if nothing speakable remains the reply is `backend_unavailable`.
 - Barge-in is the client's job: stop playback, send the new request with the
   same `session`, and ignore older `id`s.
 

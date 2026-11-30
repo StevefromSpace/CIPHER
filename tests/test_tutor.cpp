@@ -76,6 +76,22 @@ void test_prompt_and_sanitizer() {
     const std::string u = cipher::sanitize_tutor_reply("\xC3\xA9\xC3\xA9\xC3\xA9\xC3\xA9", 3);
     check(u == "\xC3\xA9", "sanitizer: never splits UTF-8", u);
     check(cipher::sanitize_tutor_reply("```\nonly code\n```", 600).empty(), "sanitizer: code-only reply is empty", "");
+
+    // Code guard: voice output must be plain sentences.
+    const std::string real = "The 2018 World Cup was won by France. Here's a simple Python script:\nprint(\"France won\")";
+    check(cipher::sanitize_tutor_reply(real, 600) == "The 2018 World Cup was won by France.", "guard: trivia then script",
+          cipher::sanitize_tutor_reply(real, 600));
+    const std::string inl = "Paris is the capital. Here is the code: print(\"Paris\"). Hope that helps.";
+    check(cipher::sanitize_tutor_reply(inl, 600) == "Paris is the capital. Hope that helps.", "guard: inline announce+code",
+          cipher::sanitize_tutor_reply(inl, 600));
+    const std::string lines = "Sure.\nimport os\ndef f(x):\n#include <stdio.h>\nx => y\nDone here.";
+    check(cipher::sanitize_tutor_reply(lines, 600) == "Sure. Done here.", "guard: code-looking lines",
+          cipher::sanitize_tutor_reply(lines, 600));
+    check(cipher::sanitize_tutor_reply("Here's a simple Python script: print(\"hi\")", 600).empty(),
+          "guard: only code announcement is empty", "");
+    const std::string prose = "Here is the idea. A fraction is a part of a whole. We import goods daily.";
+    check(cipher::sanitize_tutor_reply(prose, 600) == prose, "guard: legitimate prose intact",
+          cipher::sanitize_tutor_reply(prose, 600));
 }
 
 void test_warmup() {

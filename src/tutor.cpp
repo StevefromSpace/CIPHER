@@ -44,6 +44,51 @@ std::string drop_dangling_label(std::string s) {
     return s;
 }
 
+std::string lower(std::string s) {
+    for (char& c : s) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    return s;
+}
+
+// True for text that reads as source code when spoken: a code-looking start or code-only punctuation.
+bool looks_like_code(const std::string& text) {
+    const std::string t = lower(text);
+    for (const char* p : {"print(", "def ", "import ", "#include"}) {
+        if (starts_with(t, 0, p)) return true;
+    }
+    for (const char* m : {");", "=>"}) {
+        if (t.find(m) != std::string::npos) return true;
+    }
+    return false;
+}
+
+// True for a sentence that only announces code, e.g. "Here's a simple Python script:".
+bool announces_code(const std::string& text) {
+    const std::string t = lower(text);
+    if (!starts_with(t, 0, "here's") && !starts_with(t, 0, "here is") && !starts_with(t, 0, "here are")) return false;
+    for (const char* w : {"script", "code", "snippet", "program"}) {
+        if (t.find(w) != std::string::npos) return true;
+    }
+    return false;
+}
+
+// Drops sentences that are code or announce code. Sentence ends at .!? followed by a space.
+std::string drop_code_sentences(const std::string& s) {
+    std::string out, cur;
+    auto flush = [&]() {
+        if (!cur.empty() && !looks_like_code(cur) && !announces_code(cur)) out += (out.empty() ? "" : " ") + cur;
+        cur.clear();
+    };
+    for (std::size_t i = 0; i < s.size(); ++i) {
+        if (s[i] == ' ' && !cur.empty() && std::strchr(".!?", cur.back())) {
+            flush();
+        } else if (!(s[i] == ' ' && cur.empty())) {
+            cur += s[i];
+        }
+    }
+    flush();
+    return out;
+}
+
 } // namespace
 
 std::string tutor_system_prompt(const std::string& topic, const std::string& level, const std::string& profile) {
@@ -81,12 +126,13 @@ std::string sanitize_tutor_reply(const std::string& reply, std::size_t max_bytes
     while (std::getline(lines, line)) {
         const std::size_t b = line.find_first_not_of(" \t#>-+*");
         if (b == std::string::npos) continue;
+        if (looks_like_code(line.substr(line.find_first_not_of(" \t")))) continue;
         for (std::size_t i = b; i < line.size(); ++i) {
             if (!is_markdown_symbol(line[i])) joined += line[i];
         }
         joined += ' ';
     }
-    const std::string s = drop_dangling_label(collapse_spaces(joined));
+    const std::string s = drop_dangling_label(drop_code_sentences(collapse_spaces(joined)));
 
     // 3. Cap on a sentence boundary.
     if (s.size() <= max_bytes) return s;
