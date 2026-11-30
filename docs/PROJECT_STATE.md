@@ -7,7 +7,7 @@ This document is the authoritative summary of CIPHER's verified state. It provid
 ## 1. Verified Code Baseline & Repository State
 
 * **Repository:** [https://github.com/StevefromSpace/CIPHER](https://github.com/StevefromSpace/CIPHER)
-* **Active Branch:** `main`. Last verified `main` SHA: `dcd2d8a` (merge of PR #89, Synora S4; Windows Release verify 2026-11-30, 37/37 CTest, see section 7). v1.0.0 per `docs/ROADMAP.md` (tag `v1.0.0` and GitHub release published 2026-10-29); Synora serve mode S1-S5 merged since. Handover: `docs/HANDOFF.md`.
+* **Active Branch:** `main`. Last verified `main` SHA: `c3f6bf5` (merge of PR #93, voice-quality fixes; Windows Release verify 2026-11-30, 37/37 CTest, see section 7). v1.0.0 per `docs/ROADMAP.md` (tag `v1.0.0` and GitHub release published 2026-10-29); Synora serve mode S1-S5 merged since. Handover: `docs/HANDOFF.md`.
 * **Historical Hardening Head:** Commit `75ebfd5531bff4c72f0e6cfdc6b64952a983dab5` (`75ebfd5`, `fix(integrations): enforce strict isolation gates and response schemas`), delivered by PR #1 (merged 2026-10-25 per `docs/ROADMAP.md`).
 * **Historical Core Baseline:** Commit `677e8455bd51f760288c122aed97c7cea88ec22b` (`677e845`)
   * **Subject:** `fix: centralize application version reporting`
@@ -22,7 +22,7 @@ This document is the authoritative summary of CIPHER's verified state. It provid
   - Clarified and documented `verified_local` across all contracts and adapters as an operator configuration assertion of loopback hostname compliance (`127.0.0.1`, `localhost`, `::1`), not hardware airgap proof.
   - Developer pipeline reproducibility via `requirements-dev.txt` (`mcp>=1.0.0`) in CI.
   - Published remote rollback tag `rollback-hardening-gate-2.1-baseline` at `ccc33273cdf3e36851b2b5b40847b90676362269`.
-* **Repository Scope:** This record describes `main` at `dcd2d8a` (docs-only PRs may sit on top). The hardening items above are historical; the CI run in section 2 covers `75ebfd5` only.
+* **Repository Scope:** This record describes `main` at `c3f6bf5` (docs-only PRs may sit on top). The hardening items above are historical; the CI run in section 2 covers `75ebfd5` only.
 
 ---
 
@@ -236,7 +236,7 @@ ctest --test-dir build -C Release --output-on-failure
 
 ## 7. Current Test Suites & Counts
 
-**Current verified result:** on `main` `dcd2d8a`, `scripts/verify.ps1` (Windows Release, Ninja, no `CIPHER_WITH_LLAMA`) passed 37/37 CTest tests in about 47 s on 2026-11-30. CMake also registers `cipher_llama_tests`, only with `CIPHER_WITH_LLAMA` (not in that count). The Python adapter suites run separately in CI. The per-target table below is the historical v0.2-era baseline (6 test binaries, 95 cases, 297 assertions, 294 on POSIX due to Win32 locking checks) and was not updated per target:
+**Current verified result:** on `main` `c3f6bf5`, `scripts/verify.ps1` (Windows Release, Ninja, no `CIPHER_WITH_LLAMA`) passed 37/37 CTest tests in about 47 s on 2026-11-30. CMake also registers `cipher_llama_tests`, only with `CIPHER_WITH_LLAMA` (not in that count). The Python adapter suites run separately in CI. The per-target table below is the historical v0.2-era baseline (6 test binaries, 95 cases, 297 assertions, 294 on POSIX due to Win32 locking checks) and was not updated per target:
 
 | Test Target | Source File | Functions / Cases | Assertions / Checks | Purpose |
 | :--- | :--- | :--- | :--- | :--- |
