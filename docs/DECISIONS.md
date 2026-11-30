@@ -395,3 +395,14 @@ For full architectural diagrams and long-term philosophical context, see [ARCHIT
 - **Decision:** `orchestration_agent=local` stays an opt-in docs-only path. The real-model check is a manual validator outside CTest (`tests/local_executor_real_validation.cpp`), free and local, never run in CI.
 - **Result:** Ollama `qwen2.5:3b`, one-line docs edit in a throwaway repo, 3 of 3 runs `ImplementationFailed` (non-JSON reply; rejected `fs.edit`). The model was not tuned and the prompt was not changed to make it pass.
 - **Consequence:** docs claim the local path is test-verified with scripted backends only. A larger model or a full real-repo job is a separate, unrun step.
+
+---
+
+### 26. Optional Cloud Fallback for the Synora Tutor (Owner Decision, Proposal)
+
+- **Status:** Accepted as direction (2026-11-30, owner). No code yet. Plan in [CLOUD_FALLBACK.md](CLOUD_FALLBACK.md), slice S6.
+- **Decision:** CIPHER may add an optional hosted-model fallback for the Synora tutor, used only after the local backend (Ollama or llama.cpp) returns unavailable or timeout. Off by default; enabled only by explicit config (`cloud_fallback=on`, port, model); API key read from an environment variable, never from `cipher.conf` contents; cloud replies marked `source:"cloud"` in the serve protocol; per-session and daily request and byte caps; no learner PII persisted; fails closed if the key is missing.
+- **Reconciles with:** decisions 1 and 3 (no mandatory cloud, local primary; this is the optional swappable adapter decision 1 anticipated), `AGENTS.md` (no new dependency, loopback-only, no paid or live calls without owner budget).
+- **Transport recommended:** a user-run OpenAI-compatible proxy on loopback. Rejected for now: OS HTTPS (Windows-only, Linux needs a dependency), spawned `curl` or `claude` (key in argv, direct internet calls).
+- **Tests:** scripted backends only; no live call in CI.
+- **Consequence:** the non-goals "cloud models" and "new dependencies" in `docs/SYNORA_TUTOR_INTEGRATION.md` are amended. S6 code waits for the owner approvals listed in CLOUD_FALLBACK.md section 6.

@@ -95,6 +95,7 @@ endif()
 # ---------------------------------------------------------------------------
 add_library(cipher_assistant
     src/assistant_backend.cpp
+    src/conversation_history.cpp
 )
 target_include_directories(cipher_assistant PUBLIC include)
 
@@ -282,6 +283,10 @@ if(BUILD_TESTING)
     add_executable(cipher_assistant_tests tests/test_assistant_backend.cpp)
     target_link_libraries(cipher_assistant_tests PRIVATE cipher_assistant)
     add_test(NAME cipher_assistant_tests COMMAND cipher_assistant_tests)
+
+    add_executable(cipher_conversation_history_tests tests/test_conversation_history.cpp)
+    target_link_libraries(cipher_conversation_history_tests PRIVATE cipher_assistant)
+    add_test(NAME cipher_conversation_history_tests COMMAND cipher_conversation_history_tests)
 
     # v0.4 no-model verification: core, memory and provider layer with no provider.
     add_executable(cipher_no_model_tests tests/test_no_model_runtime.cpp)
