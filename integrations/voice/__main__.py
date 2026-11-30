@@ -1,0 +1,69 @@
+"""python -m integrations.voice --cipher <exe> [--config <cipher.conf>] [--text-mode] [--wake]"""
+
+import argparse
+import sys
+
+from .core import State, VoiceLoop
+from .link import CipherLink, LinkDead, conf_cwd
+from .text_adapters import AlwaysTrigger, PrintTts, TextMic, TextStt, TextVad
+
+
+def build_real(args):
+    """Returns (mic, vad, stt, tts, trigger); raises AdapterUnavailable if mic/VAD/STT can't be built."""
+    from . import real_adapters as ra
+    mic, vad, stt = ra.SoundDeviceMic(), ra.SileroVad(), ra.FasterWhisperStt()
+    tts = None
+    for make in ((lambda: ra.PiperTts(args.piper_model)) if args.piper_model else None, ra.SapiTts):
+        if make is None:
+            continue
+        try:
+            tts = make()
+            break
+        except ra.AdapterUnavailable as exc:
+            print(f"[voice] TTS unavailable ({exc}); trying next option", file=sys.stderr)
+    if tts is None:
+        print("[voice] no speech output available; replies will be printed", file=sys.stderr)
+        tts = PrintTts()
+    trigger = ra.EnterKeyTrigger() if args.wake else AlwaysTrigger()
+    return mic, vad, stt, tts, trigger
+
+
+def main(argv=None) -> int:
+    p = argparse.ArgumentParser(prog="python -m integrations.voice")
+    p.add_argument("--cipher", required=True, help="path to the cipher executable")
+    p.add_argument("--config", help="path to cipher.conf (cipher runs in its folder)")
+    p.add_argument("--text-mode", action="store_true", help="typed input, printed output; no audio libraries")
+    p.add_argument("--wake", action="store_true", help="push-to-talk: press Enter to speak (real audio mode)")
+    p.add_argument("--piper-model", help="path to a Piper .onnx voice (optional)")
+    args = p.parse_args(argv)
+
+    parts = None
+    if not args.text_mode:
+        try:
+            parts = build_real(args)
+        except Exception as exc:  # AdapterUnavailable, or any dependency failing at import/init
+            print(f"[voice] audio unavailable ({exc}); falling back to text mode", file=sys.stderr)
+    if parts is None:
+        parts = (TextMic(), TextVad(), TextStt(), PrintTts(), AlwaysTrigger())
+        print("[voice] text mode: type a line as 'speech'; ':q' to quit", file=sys.stderr)
+    mic, vad, stt, tts, trigger = parts
+
+    link = CipherLink([args.cipher, "--serve"], cwd=conf_cwd(args.config))
+    try:
+        link.start()
+    except OSError as exc:
+        print(f"[voice] cannot start cipher: {exc}", file=sys.stderr)
+        return 2
+    loop = VoiceLoop(mic, vad, stt, tts, link, trigger, say=lambda m: print(m, file=sys.stderr),
+                     on_state=lambda s: print(f"[{s.value}]", file=sys.stderr) if s is not State.IDLE else None)
+    try:
+        loop.run()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        link.close()
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
