@@ -6,6 +6,7 @@
 #include <condition_variable>
 #include <iostream>
 #include <mutex>
+#include <thread>
 #include <sstream>
 #include <string>
 #include <vector>
@@ -216,6 +217,8 @@ protected:
             backend_.wait_started();
             buf_ = second_;
         } else {
+            // Give the serve loop time to see the cancel before the backend can finish (otherwise a race).
+            std::this_thread::sleep_for(std::chrono::milliseconds(300));
             backend_.release();
             return traits_type::eof();
         }
