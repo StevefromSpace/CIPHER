@@ -85,6 +85,8 @@ list of what is open. If it disagrees with code, the code wins; fix this file.
   History itself is real LRU with 4 sessions.
 - `ServeGate` is a process-wide flag; one serve loop per process only.
 - No "set topic" utterance parsing; the client sends `topic`/`level` fields.
+- `serve_profile=assistant` (general voice persona) exists beside `tutor`; its empty-reply
+  fallback is a small branch in `src/serve_mode.cpp` driven by `ServeProfile::empty_reply`.
 - Tutor memory notes use category `general` (not `preference`).
 - No cancellation: a barge-in lets the running generation finish; the client
   ignores that response by `id`.
@@ -112,3 +114,5 @@ list of what is open. If it disagrees with code, the code wins; fix this file.
    LRU. Both are small and need a test first.
 5. Rust: only modular and justified per DECISIONS 27; no rewrite.
 6. Keep `docs/PROJECT_STATE.md` SHA and test count current after each merge.
+7. Voice assistant: concept only, not built, no owner approval implied:
+   `docs/VOICE_CONCEPT.md`.
