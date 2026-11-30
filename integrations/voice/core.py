@@ -164,6 +164,7 @@ class VoiceLoop:
         except Exception as exc:  # STT is a plug-in; never kill the loop
             self._say(f"[stt failed: {_describe(exc)}]")
             text = ""
+        self._say(f"[heard: {text!r}]" if text else f"[heard nothing from {len(frames)} frames]")
         if not text:
             self._to(State.IDLE)
             return
@@ -192,6 +193,7 @@ class VoiceLoop:
             return
         self._pending = None
         status, text = reply.get("status"), reply.get("text")
+        self._say(f"[reply status: {status}]")
         if status == "cancelled":
             self._to(State.IDLE)
             return
