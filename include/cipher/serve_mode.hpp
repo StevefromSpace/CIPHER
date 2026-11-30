@@ -3,7 +3,11 @@
 
 #include "cipher/assistant_backend.hpp"
 
+#include "cipher/memory_commands.hpp"
+
+#include <cstddef>
 #include <iosfwd>
+#include <string>
 
 namespace cipher {
 
@@ -16,7 +20,22 @@ namespace cipher {
  * a short speakable text. Blank lines are skipped without a response. Returns 0 at EOF.
  * A null backend answers every valid request with backend_unavailable.
  */
-int run_serve(IAssistantBackend* backend, std::istream& in, std::ostream& out, double timeout_seconds = 30.0);
+struct ServeOptions {
+    std::string profile = "tutor";     // serve_profile
+    std::size_t max_turns = 6;        // tutor_max_turns
+    std::size_t max_reply_bytes = 600; // tutor_max_reply_bytes
+    MemoryCommands* memory = nullptr;  // optional; only tutor_<session>_topic/_level are written
+};
+
+/**
+ * Tutor behaviour: each request is wrapped in the tutor persona plus the session's bounded history,
+ * and the reply is sanitized for speech. Optional request fields: "session" (default "default"),
+ * "topic" (string), "level" (beginner|intermediate|advanced; anything else is bad_request). Topic and
+ * level are kept in process and, when `memory` is set and policy allows, saved under
+ * tutor_<session>_topic / tutor_<session>_level. Learner utterances are never persisted.
+ */
+int run_serve(IAssistantBackend* backend, std::istream& in, std::ostream& out, double timeout_seconds = 30.0,
+              const ServeOptions& options = ServeOptions{});
 
 } // namespace cipher
 
