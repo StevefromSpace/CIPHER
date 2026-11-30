@@ -224,3 +224,5 @@ Handover: `docs/HANDOFF.md`.
 ### Later: voice, interfaces, planning, learning, and self-improvement
 
 Each capability should be introduced behind tests, narrow permissions, observable behavior, and recovery paths. Model training and self-upgrading are advanced milestones, not prerequisites for a useful first version.
+
+- Voice: concept only, not built, no owner approval implied: `docs/VOICE_CONCEPT.md`.

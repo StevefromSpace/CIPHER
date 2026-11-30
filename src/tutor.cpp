@@ -93,7 +93,9 @@ std::string drop_code_sentences(const std::string& s) {
 
 std::string tutor_system_prompt(const std::string& topic, const std::string& level, const std::string& profile) {
     const ServeProfile* found = find_serve_profile(profile);
-    std::string p = (found ? found : find_serve_profile("tutor"))->system_prompt;
+    const ServeProfile* chosen = found ? found : find_serve_profile("tutor");
+    std::string p = chosen->system_prompt;
+    if (!chosen->uses_context) return p;
     if (!level.empty()) p += " Learner level: " + level + ".";
     if (!topic.empty()) p += " Current topic: " + topic + ".";
     return p;
