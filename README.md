@@ -106,7 +106,7 @@ ctest --test-dir build --output-on-failure
 
 ## Voice assistant quickstart
 
-1. Build the executable: `powershell -ExecutionPolicy Bypass -File scriptserify.ps1` (produces `cipher.exe` in the build directory).
+1. Build the executable: `cmake -S . -B build` then `cmake --build build` (produces `cipher.exe` in the build directory).
 2. Write a file named exactly `cipher.conf` (see `cipher.conf.example`) with at least:
    ```
    ollama_port=11434
