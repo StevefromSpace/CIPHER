@@ -577,4 +577,40 @@ MemoryResult MemoryStore::save(const std::string& filepath) const {
 }
 
 
+namespace {
+
+constexpr std::size_t kSearchSnippetBytes = 200;
+
+std::string lowered_text(std::string text) {
+    std::transform(text.begin(), text.end(), text.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    return text;
+}
+
+// Entry text stays one line and printable so it cannot imitate a TOOL_CALL line to the model.
+std::string one_line_snippet(const std::string& content) {
+    std::string out = content.substr(0, kSearchSnippetBytes);
+    for (char& c : out) {
+        if (static_cast<unsigned char>(c) < 0x20 || c == 0x7f) c = ' ';
+    }
+    return out;
+}
+
+} // namespace
+
+std::string search_memory_snippets(const MemoryStore& store, const std::string& keyword,
+                                   std::size_t max_hits,
+                                   const std::function<bool(const MemoryEntry&)>& allowed) {
+    const std::string needle = lowered_text(keyword);
+    std::string hits;
+    std::size_t count = 0;
+    for (const MemoryEntry& entry : store.all()) {
+        if (lowered_text(entry.id + "\n" + entry.category + "\n" + entry.content).find(needle) == std::string::npos) continue;
+        if (!allowed(entry)) continue;
+        if (++count > max_hits) break;
+        hits += one_line_snippet(entry.id) + " [" + one_line_snippet(entry.category) + "]: " +
+                one_line_snippet(entry.content) + "\n";
+    }
+    return hits;
+}
+
 } // namespace cipher

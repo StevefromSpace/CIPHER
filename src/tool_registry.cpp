@@ -208,21 +208,11 @@ void register_builtin_tools(ToolRegistry& registry) {
 namespace {
 
 constexpr std::size_t kMemorySearchMaxHits = 5;
-constexpr std::size_t kMemorySearchSnippetBytes = 200;
 constexpr std::size_t kMemorySearchMaxKeywordBytes = 64;
 
 std::string lowered(std::string text) {
     std::transform(text.begin(), text.end(), text.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
     return text;
-}
-
-// Entry text stays one line and printable so it cannot imitate a TOOL_CALL line to the model.
-std::string one_line_snippet(const std::string& content) {
-    std::string out = content.substr(0, kMemorySearchSnippetBytes);
-    for (char& c : out) {
-        if (static_cast<unsigned char>(c) < 0x20 || c == 0x7f) c = ' ';
-    }
-    return out;
 }
 
 // True unless the owner's memory policy denies the action on this entry (Block or Ask both count as not allowed).
@@ -255,20 +245,12 @@ void register_memory_tools(ToolRegistry& registry, const std::string& memory_fil
             if (!store.load(memory_file_path).is_ok()) {
                 throw std::runtime_error("memory file could not be read.");
             }
-            std::string hits;
-            std::size_t count = 0;
-            for (const MemoryEntry& entry : store.all()) {
-                const std::string haystack = lowered(entry.id + "\n" + entry.category + "\n" + entry.content);
-                if (haystack.find(keyword) == std::string::npos) continue;
-                // Sending a snippet to the model is a share, so memory_deny = share * must also hide it.
-                if (!memory_action_allowed(memory_policy, "recall", entry.id) ||
-                    !memory_action_allowed(memory_policy, "share", entry.id)) {
-                    continue;
-                }
-                if (++count > kMemorySearchMaxHits) break;
-                hits += one_line_snippet(entry.id) + " [" + one_line_snippet(entry.category) + "]: " +
-                        one_line_snippet(entry.content) + "\n";
-            }
+            // Sending a snippet to the model is a share, so memory_deny = share * must also hide it.
+            const std::string hits = search_memory_snippets(
+                store, keyword, kMemorySearchMaxHits, [&memory_policy](const MemoryEntry& entry) {
+                    return memory_action_allowed(memory_policy, "recall", entry.id) &&
+                           memory_action_allowed(memory_policy, "share", entry.id);
+                });
             return hits.empty() ? std::string("No matching memory entries.") : hits;
         },
         // The owner sees the model-chosen keyword in the confirmation prompt.
