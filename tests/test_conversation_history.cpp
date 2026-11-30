@@ -88,5 +88,23 @@ int main() {
         for (int i = 0; i < 5; ++i) h.add_turn("s", "q", "a");
         check(h.turn_count("s") == 2, "per-session ring cap");
     }
+    { // omitted-history marker
+        const std::string marker = "(Earlier conversation omitted.)\n\n";
+        ConversationHistory h;
+        for (int i = 0; i < 3; ++i) h.add_turn("s", "padding-padding-" + std::to_string(i), "a");
+        const std::size_t fixed = std::string("System: SYS\n\n").size() + std::string("User: now\nAssistant:").size();
+        const std::size_t turn = std::string("User: padding-padding-0\nAssistant: a\n\n").size();
+        auto none = h.build_prompt("s", "SYS", "now", budget(10, 100000));
+        check(none.turns_omitted == 0 && !has(none.prompt, "omitted"), "no marker when nothing omitted");
+        auto roomy = h.build_prompt("s", "SYS", "now", budget(10, fixed + 2 * turn + marker.size()));
+        check(roomy.turns_included == 2 && roomy.turns_omitted == 1, "turns_omitted counted");
+        check(roomy.prompt.rfind("System: SYS\n\n" + marker, 0) == 0, "marker follows system head");
+        check(roomy.prompt.size() <= fixed + 2 * turn + marker.size(), "marker within budget");
+        auto tight = h.build_prompt("s", "SYS", "now", budget(10, fixed + 2 * turn + marker.size() - 1));
+        check(tight.turns_omitted == 1 && !has(tight.prompt, "omitted"), "marker skipped when it does not fit");
+        check(tight.prompt.size() <= fixed + 2 * turn + marker.size() - 1, "never exceeds limit");
+        auto capped = h.build_prompt("s", "SYS", "now", budget(1, 100000));
+        check(capped.turns_omitted == 2 && has(capped.prompt, marker), "marker when turn cap omits");
+    }
     return g_failures == 0 ? 0 : 1;
 }
