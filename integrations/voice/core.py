@@ -32,6 +32,16 @@ def _describe(exc: BaseException) -> str:
     return f"{type(exc).__name__}: {str(exc)[:_MAX_ERROR_CHARS]}"
 
 
+# Whole-utterance stop phrases, compared after lower-casing and dropping punctuation.
+STOP_PHRASES = frozenset({"stop", "cancel", "stop talking", "be quiet"})
+_NON_WORD = re.compile(r"[^\w\s]")
+
+
+def is_stop_phrase(text: str) -> bool:
+    """True only when the whole utterance is a stop phrase ("stop the music" is not)."""
+    return " ".join(_NON_WORD.sub("", text.lower()).split()) in STOP_PHRASES
+
+
 _SENTENCE_END = re.compile(r"(?<=[.!?…])\s+|\n+")
 _MARKUP = re.compile(r"[*`#_>]+")
 
@@ -157,6 +167,10 @@ class VoiceLoop:
         if not text:
             self._to(State.IDLE)
             return
+        if is_stop_phrase(text):  # fast path: never reaches the model
+            self._stop_now()
+            self._to(State.IDLE)
+            return
         try:
             self._pending = self.link.send(self.session, text)
         except Exception as exc:
@@ -199,6 +213,16 @@ class VoiceLoop:
         self.tts.speak(self._chunks.pop(0))
         self.guard.tts_started()
 
+    def _stop_now(self) -> None:
+        self.tts.stop()
+        if self._pending is not None:
+            try:
+                self.link.cancel(self.session, self._pending)
+            except Exception as exc:
+                self._say(f"[cancel failed: {_describe(exc)}]")
+            self._pending = None
+        self._chunks = []
+
     # barge-in (THINKING and SPEAKING)
     def _barge_in_check(self, frame: bytes, speaking: bool) -> bool:
         if speaking and not self.guard.armed():
@@ -210,14 +234,7 @@ class VoiceLoop:
             self._hits = []
         if len(self._hits) < self.barge_frames:
             return False
-        self.tts.stop()
-        if self._pending is not None:
-            try:
-                self.link.cancel(self.session, self._pending)
-            except Exception as exc:
-                self._say(f"[cancel failed: {_describe(exc)}]")
-            self._pending = None
-        self._chunks = []
+        self._stop_now()
         hits, self._hits = self._hits, []
         self._begin_listening(hits)  # keep the interrupting speech as the start of the next utterance
         return True
