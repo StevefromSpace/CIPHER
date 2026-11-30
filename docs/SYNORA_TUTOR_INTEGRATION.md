@@ -1,6 +1,7 @@
 # Synora Tutor Integration
 
-Status: proposal, no code. Deadline: 2026-12-29.
+Status: proposal. Deadline: 2026-12-29. Canonical serve contract:
+`docs/CIPHER_API.md`; Synora is one client and profile of it, not the contract.
 
 ## 1. Goal and non-goals
 

@@ -1,0 +1,139 @@
+# CIPHER API: `cipher --serve`
+
+Status: canonical, client-agnostic contract for the serve mode. Any client
+(a voice app, a script, a test harness) may use it. Client-specific details
+live in their own documents, e.g. `docs/SYNORA_CONTRACT.md` (Synora is one
+client and one profile of this contract, not the contract itself).
+
+Legend: **[built]** exists in `src/serve_mode.cpp` today; **[planned]** is
+designed but not yet implemented (slice noted).
+
+## 1. Transport
+
+- `cipher --serve` reads requests from stdin and writes responses to stdout.
+  One JSON object per line, UTF-8. **[built]**
+- No sockets, no listener. The client spawns the process and talks over pipes. **[built]**
+- stdout carries only protocol lines. Logs go to stderr. **[built]**
+- Requests are handled sequentially in arrival order. **[built]**
+- EOF on stdin ends the loop; the process exits 0. **[built]**
+- Without `--serve` the REPL path is unchanged. **[built]**
+
+## 2. Messages
+
+Request:
+
+```json
+{"id":"7","session":"s1","text":"what is a fraction?"}
+```
+
+Response:
+
+```json
+{"id":"7","text":"A fraction is ...","status":"ok"}
+```
+
+| Field | Direction | Type | Rule |
+|-------|-----------|------|------|
+| `id` | both | string | Chosen by the client, unique per request. Echoed in the response. **[built]** |
+| `session` | request | string | Stable per conversation. Keys in-process history (section 3). **[planned: S2 wiring, S3]** Accepted and ignored today. |
+| `text` | request | string | Non-blank UTF-8 prompt. Must be at most `max_prompt_bytes` (32768). **[built]** |
+| `text` | response | string | Reply, or a speakable fallback sentence for non-`ok` statuses. **[built]** |
+| `status` | response | string | One of the statuses in section 4. **[built]** for four of six. |
+| `source` | response | string, optional | `"local"` or `"cloud"`. Not emitted yet. **[planned: S6, cloud fallback, off by default]** |
+
+Rules:
+
+- Exactly one response line per request line, carrying the same `id`.
+- An unparseable line, or one without a string `id`, gets a `bad_request`. If
+  the `id` cannot be read, the response carries `"id":""`. **[built]**
+- Blank lines are skipped and produce no response. **[built]**
+- A UTF-8 byte-order mark at the start of a line is stripped. **[built]**
+- Clients must ignore unknown response fields.
+
+## 3. Session semantics
+
+- `session` identifies one conversation. The client chooses it and keeps it
+  stable for the whole conversation.
+- **Today [built]:** each request is stateless. The backend receives only the
+  current `text`. `session` is accepted but not used.
+- **Planned [S2 is merged as a class, not yet wired to serve; S3 for wiring]:**
+  an in-process `ConversationHistory` keyed by `session`, bounded by
+  `max_history_turns` and `max_context_bytes`. Oldest turns are dropped first.
+  The system prompt and the current utterance are never dropped. Live sessions
+  are capped with least-recently-used eviction (S4). History is never written
+  to disk.
+- A barge-in is a new request with the same `session`. There is no
+  cancellation in v1. The running generation finishes, and the client ignores
+  its response by `id`.
+
+## 4. Statuses
+
+| status | Meaning | `text` | Built? |
+|--------|---------|--------|--------|
+| `ok` | reply produced | the reply | **[built]** |
+| `bad_request` | not JSON, not an object, `id` or `text` missing or not a string, or blank `text` | speakable apology | **[built]** |
+| `too_long` | `text` larger than `max_prompt_bytes` | ask the user to shorten | **[built]** |
+| `busy` | a request is already in flight | "one moment" | **[planned: S4]** |
+| `timeout` | backend exceeded `tutor_timeout_seconds` | speakable retry prompt | **[planned: S4]** |
+| `backend_unavailable` | no backend, backend error, or any unexpected internal error | speakable fallback | **[built]** |
+
+Until S4, every backend failure, including a timeout, is reported as
+`backend_unavailable`. Clients must treat any status other than `ok` as a
+failure for that turn.
+
+Clients must treat an unknown `status` as a protocol violation (section 6).
+
+## 5. Config keys
+
+Read from `cipher.conf` (parsed in `src/config.cpp`). Defaults are in code.
+
+| Key | Default | Built? | Meaning |
+|-----|---------|--------|---------|
+| `ollama_model` | `qwen2.5:3b` | **[built]** | Model used by the Ollama backend. |
+| `ollama_port` | (unset) | **[built]** | Local Ollama port. Only one backend key may be set. |
+| `max_prompt_bytes` | 32768 | **[built]**, fixed in `ContextBudget` | Largest accepted `text`. |
+| `max_context_bytes` | 131072 | **[planned: S2 wiring]** | Bound on history plus prompt. |
+| `max_history_turns` | 20 (tutor profile: 6) | **[planned: S2 wiring]** | Turns kept per session. |
+| `tutor_max_reply_bytes` | 600 | **[planned: S3]** | Reply cap, cut on a sentence boundary. |
+| `tutor_timeout_seconds` | 30 | **[planned: S4]** | Backend timeout that produces `timeout`. |
+
+The serve loop currently takes its timeout from its own default (30 s) in
+`run_serve`. The config key is not read yet.
+
+## 6. Client obligations
+
+- Spawn the process once and keep it for the run. Respawn it when it dies.
+- Set a client-side timeout above the backend timeout.
+- Validate every response line: valid JSON, expected `id`, string `text`,
+  known `status`.
+- After any protocol violation, timeout, or early exit, kill and respawn the
+  process. A late reply would otherwise pair with the wrong request.
+- Fall back to the client's own primary backend for that turn on any failure.
+
+## 7. Voice and chat guidance
+
+- CIPHER handles text only. It has no audio, no speech recognition, and no
+  speech synthesis.
+- The client does speech-to-text and text-to-speech. It passes CIPHER the
+  transcript as `text` and speaks the returned `text`.
+- Replies are plain text. Ask the backend for short spoken sentences, and let
+  the client strip markdown if it needs to. The reply sanitizer is planned (S3).
+- Barge-in is the client's job: stop playback, send the new request with the
+  same `session`, and ignore older `id`s.
+
+## 8. Failure handling
+
+- The client treats any non-`ok` status, timeout, process exit, spawn failure,
+  EOF, or invalid line as "use the primary backend for this turn".
+- CIPHER never retries on the client's behalf. It reports one status per
+  request.
+
+## 9. Not covered here
+
+- Real-model latency and quality. The owner records these in
+  `docs/PROJECT_STATE.md`. Tests use scripted backends, not a live model.
+- Client-side audio, VAD, and playback. Owned by each client.
+
+## 10. Optional future: HTTP
+
+Optional future: thin loopback HTTP wrapper over the same contract. Needs owner decision (new network listener). Not built.
