@@ -39,7 +39,7 @@ Execution order is an explicit project constraint: **v0.2 → v0.3 → v0.4 → 
 ### Known limitations and deferred work
 
 - The in-process llama.cpp backend is CPU-only, returns whole answers, uses the same text `TOOL_CALL` protocol as Ollama (no native tool calling) (no streaming); it is opt-in at build time. Provider adapters are not runtime-verified for live use.
-- `ContextBudget` `max_context_bytes` / `max_history_turns` are now enforced by `ConversationHistory::build_prompt()` (S2), but the class is not yet wired into serve mode (S3); history is in-process only.
+- `ContextBudget` `max_context_bytes` / `max_history_turns` are enforced by `ConversationHistory::build_prompt()` (S2) and wired into serve mode (S3); history is in-process only and applies to `--serve`, not to the REPL `ask` path.
 - Persistent memory is explicit and human-readable only; no semantic search or automatic extraction.
 - Process-tree termination on POSIX is a best-effort `/proc` descendant scan (PR #65); there is no subreaper or cgroup (Issue #6).
 - Open-source license intentionally deferred per owner (ADR 23); no `LICENSE` file for now.
@@ -205,6 +205,21 @@ Reports in `CIPHER-upstream-research/reports/` cover OpenClaw, Dodaios, Leon, Op
 ### Phase C: local executor (C1-C4 MERGED: #76, #78, #79, #80; C5 recorded)
 
 - `orchestration_agent=local` implements docs-only issues through a local model. Verified by scripted tests. Real-model check on `qwen2.5:3b` (2026-11-28): 3 of 3 manual runs failed, so the 3B model is not shown to work; a larger local model and a real-repo job are untested. See `docs/PHASE_C_LOCAL_EXECUTOR.md`.
+
+### Synora serve mode (S1-S5 MERGED; S6 design-only)
+
+Text brain for the external voice tutor app Synora (`cipher --serve`, JSON Lines on stdin/stdout). Design and as-built notes: `docs/SYNORA_TUTOR_INTEGRATION.md`; contract: `docs/CIPHER_API.md`, `docs/SYNORA_CONTRACT.md`; decisions DECISIONS §26 (optional cloud fallback) and §27 (no C++ to Rust rewrite).
+
+- [x] S1: `--serve` loop, protocol, statuses, `ollama_model` key.
+- [x] S2: `ConversationHistory`, `max_history_turns` / `max_context_bytes` enforced.
+- [x] S3: tutor persona, reply sanitizer, topic/level state (`serve_profile`, `tutor_max_turns`, `tutor_max_reply_bytes`), history wired into serve.
+- [x] S4: `busy` (`ServeGate`) and `timeout` statuses, `tutor_timeout_seconds`.
+- [x] S5: `integrations/synora/` mock client and contract doc, serve REPL regression test.
+- [ ] S6: optional cloud fallback, design only (`docs/CLOUD_FALLBACK.md`). WAITING_FOR_OWNER: no code until the owner decides transport, provider, transcripts leaving the machine, budget, first live call, and day counter.
+- [ ] Real-model latency and quality check of serve mode on `qwen2.5:3b` and a larger model: not yet recorded.
+- [ ] Optional loopback HTTP wrapper: not built, needs owner decision (new listener).
+
+Handover: `docs/HANDOFF.md`.
 
 ### Later: voice, interfaces, planning, learning, and self-improvement
 

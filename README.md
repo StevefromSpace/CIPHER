@@ -91,7 +91,7 @@ Run the program from the build directory:
 %LOCALAPPDATA%\cipher-build-ninja\cipher.exe
 ```
 
-For a voice app, `cipher --serve` runs a JSON-lines loop on stdin/stdout instead of the REPL: send `{"id":"1","text":"hi"}`, get `{"id":"1","text":"...","status":"ok"}` (statuses: `ok`, `bad_request`, `too_long`, `backend_unavailable`).
+For a voice app, `cipher --serve` runs a JSON-lines loop on stdin/stdout instead of the REPL: send `{"id":"1","text":"hi"}`, get `{"id":"1","text":"...","status":"ok"}` (statuses: `ok`, `bad_request`, `too_long`, `busy`, `timeout`, `backend_unavailable`). Optional request fields `session`, `topic`, `level`; replies use a spoken tutor persona with bounded in-process history. Needs `ollama_port` or `llama_model_path` set, else every request answers `backend_unavailable`. Config keys: `ollama_model`, `serve_profile`, `tutor_max_turns`, `tutor_max_reply_bytes`, `tutor_timeout_seconds` (see `cipher.conf.example`). Contract: `docs/CIPHER_API.md`. Handover notes: `docs/HANDOFF.md`.
 
 See `docs/DEVELOPMENT.md` for the full development workflow.
 
