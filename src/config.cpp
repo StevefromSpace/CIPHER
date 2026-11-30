@@ -206,7 +206,7 @@ ConfigResult parse_lines(std::istream& stream) {
 
         } else if (key == "serve_profile") {
             if (find_serve_profile(value) == nullptr) {
-                result.errors.push_back({line_number, "Invalid serve_profile '" + value + "'. Use tutor."});
+                result.errors.push_back({line_number, "Invalid serve_profile '" + value + "'. Use tutor or assistant."});
             } else {
                 result.config.serve_profile = value;
             }

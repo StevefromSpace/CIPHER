@@ -143,8 +143,13 @@ void handle_line(const std::string& line, ServeContext& ctx, std::ostream& out) 
         write_line(out, id, kTimeoutText, "timeout");
         return;
     }
-    if (spoken.empty()) {
+    const ServeProfile* profile = find_serve_profile(ctx.options.profile);
+    if (spoken.empty() && !(response.is_ok() && profile && profile->empty_reply)) {
         write_line(out, id, kUnavailableText, "backend_unavailable");
+        return;
+    }
+    if (spoken.empty()) {  // assistant profile: polite fallback, not recorded in history
+        write_line(out, id, profile->empty_reply, "ok");
         return;
     }
     ctx.history.add_turn(session, utterance, spoken);
