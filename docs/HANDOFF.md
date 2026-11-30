@@ -112,3 +112,5 @@ list of what is open. If it disagrees with code, the code wins; fix this file.
    LRU. Both are small and need a test first.
 5. Rust: only modular and justified per DECISIONS 27; no rewrite.
 6. Keep `docs/PROJECT_STATE.md` SHA and test count current after each merge.
+7. Voice assistant: concept only, not built, no owner approval implied:
+   `docs/VOICE_CONCEPT.md`.
