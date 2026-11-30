@@ -156,6 +156,16 @@ void handle_line(const std::string& line, ServeContext& ctx, std::ostream& out) 
 int run_serve(IAssistantBackend* backend, std::istream& in, std::ostream& out, double timeout_seconds,
               const ServeOptions& options) {
     ServeContext ctx(backend, timeout_seconds, options);
+    if (options.warmup && backend != nullptr) {
+        // Loads the model before the first real turn. Result ignored, never in history, never fatal.
+        AssistantRequest warm;
+        warm.timeout_seconds = timeout_seconds;
+        warm.prompt = "Reply with one word: ready.";
+        try {
+            AssistantManager::submit(backend, warm);
+        } catch (const std::exception&) {
+        }
+    }
     std::string line;
     while (std::getline(in, line)) {
         line = strip_utf8_bom(line);

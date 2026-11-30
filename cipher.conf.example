@@ -111,6 +111,10 @@ log_level = info
 # tutor_timeout_seconds: most seconds one `cipher --serve` request waits for the backend, 1-300 (default: 30)
 # tutor_timeout_seconds = 30
 
+# serve_warmup: when true (default), `cipher --serve` sends one tiny throwaway prompt at startup so a cold
+# model is loaded before the first real request. The result is ignored; a failure never stops startup.
+# serve_warmup = true
+
 # ---------------------------------------------------------------------------
 # llama_model_path
 #

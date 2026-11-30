@@ -35,7 +35,7 @@ Response:
 | Field | Direction | Type | Rule |
 |-------|-----------|------|------|
 | `id` | both | string | Chosen by the client, unique per request. Echoed in the response. **[built]** |
-| `session` | request | string | Stable per conversation. Keys in-process history (section 3). **[planned: S2 wiring, S3]** Accepted and ignored today. |
+| `session` | request | string | Stable per conversation. Keys in-process history (section 3). **[built]** |
 | `text` | request | string | Non-blank UTF-8 prompt. Must be at most `max_prompt_bytes` (32768). **[built]** |
 | `text` | response | string | Reply, or a speakable fallback sentence for non-`ok` statuses. **[built]** |
 | `status` | response | string | One of the statuses in section 4. **[built]** for four of six. |
@@ -54,11 +54,9 @@ Rules:
 
 - `session` identifies one conversation. The client chooses it and keeps it
   stable for the whole conversation.
-- **Today [built]:** each request is stateless. The backend receives only the
-  current `text`. `session` is accepted but not used.
-- **Planned [S2 is merged as a class, not yet wired to serve; S3 for wiring]:**
-  an in-process `ConversationHistory` keyed by `session`, bounded by
-  `max_history_turns` and `max_context_bytes`. Oldest turns are dropped first.
+- **[built]:** an in-process `ConversationHistory` keyed by `session` feeds
+  earlier turns to the backend, bounded by `tutor_max_turns`.
+- **[planned]:** a `max_context_bytes` bound. Oldest turns are dropped first.
   The system prompt and the current utterance are never dropped. Live sessions
   are capped with least-recently-used eviction (S4). History is never written
   to disk.
@@ -93,12 +91,11 @@ Read from `cipher.conf` (parsed in `src/config.cpp`). Defaults are in code.
 | `ollama_port` | (unset) | **[built]** | Local Ollama port. Only one backend key may be set. |
 | `max_prompt_bytes` | 32768 | **[built]**, fixed in `ContextBudget` | Largest accepted `text`. |
 | `max_context_bytes` | 131072 | **[planned: S2 wiring]** | Bound on history plus prompt. |
-| `max_history_turns` | 20 (tutor profile: 6) | **[planned: S2 wiring]** | Turns kept per session. |
-| `tutor_max_reply_bytes` | 600 | **[planned: S3]** | Reply cap, cut on a sentence boundary. |
-| `tutor_timeout_seconds` | 30 | **[planned: S4]** | Backend timeout that produces `timeout`. |
+| `tutor_max_turns` | 6 | **[built]** | Turns kept per session. |
+| `tutor_max_reply_bytes` | 600 | **[built]** | Reply cap, cut on a sentence boundary. |
+| `tutor_timeout_seconds` | 30 | **[built]** | Backend timeout that produces `timeout`. |
+| `serve_warmup` | true | **[built]** | At startup `--serve` sends one tiny throwaway prompt so the model is loaded before the first turn. Result ignored, never in history, bounded by the timeout, never fails startup. |
 
-The serve loop currently takes its timeout from its own default (30 s) in
-`run_serve`. The config key is not read yet.
 
 ## 6. Client obligations
 

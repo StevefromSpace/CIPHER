@@ -1,5 +1,6 @@
 #include "cipher/tutor.hpp"
 
+#include <algorithm>
 #include <cctype>
 #include <cstring>
 #include <sstream>
@@ -28,6 +29,19 @@ std::string collapse_spaces(const std::string& s) {
 
 bool is_markdown_symbol(char c) {
     return std::strchr("*_`#~|[]\\>\r", c) != nullptr;
+}
+
+// Drops a trailing fragment of at most 4 spaces that ends in ':' with nothing after it, e.g. "Question:".
+std::string drop_dangling_label(std::string s) {
+    while (!s.empty() && s.back() == ':') {
+        const std::size_t stop = s.find_last_of(".!?");
+        const std::size_t from = stop == std::string::npos ? 0 : stop + 1;
+        const std::string tail = s.substr(from);
+        if (std::count(tail.begin(), tail.end(), ' ') > 4) break;
+        s.erase(from);
+        while (!s.empty() && s.back() == ' ') s.pop_back();
+    }
+    return s;
 }
 
 } // namespace
@@ -72,7 +86,7 @@ std::string sanitize_tutor_reply(const std::string& reply, std::size_t max_bytes
         }
         joined += ' ';
     }
-    const std::string s = collapse_spaces(joined);
+    const std::string s = drop_dangling_label(collapse_spaces(joined));
 
     // 3. Cap on a sentence boundary.
     if (s.size() <= max_bytes) return s;

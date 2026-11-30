@@ -369,6 +369,15 @@ static void test_model_tool_calls_defaults_off_and_parses_bool() {
           "Expected an error on line 1 for 'yes'");
 }
 
+static void test_serve_warmup() {
+    check(cipher::ConfigParser::defaults().serve_warmup, "serve_warmup default: true", "expected true");
+    const cipher::ConfigResult off = cipher::ConfigParser::load_from_string("serve_warmup = false\n");
+    check(off.ok() && !off.config.serve_warmup, "serve_warmup: false is stored", "not stored");
+    const cipher::ConfigResult bad = cipher::ConfigParser::load_from_string("serve_warmup = yes\n");
+    check(!bad.ok() && bad.errors[0].line == 1 && bad.config.serve_warmup, "serve_warmup: only true or false",
+          "expected error on line 1");
+}
+
 static void test_load_from_string_unknown_key() {
     const cipher::ConfigResult r =
         cipher::ConfigParser::load_from_string("unknown_key = something\n");
@@ -585,6 +594,7 @@ int main() {
     test_llama_settings_parse_valid_values();
     test_llama_settings_reject_invalid_values();
     test_model_tool_calls_defaults_off_and_parses_bool();
+    test_serve_warmup();
     test_tutor_limits();
     test_load_from_string_unknown_key();
     test_load_from_string_invalid_log_level();
