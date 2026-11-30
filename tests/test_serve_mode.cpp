@@ -43,10 +43,11 @@ public:
 };
 
 // Runs the loop and parses stdout; every output line must be a JSON object with id, text, status.
-std::vector<nlohmann::json> serve(cipher::IAssistantBackend* backend, const std::string& input, bool* clean = nullptr) {
+std::vector<nlohmann::json> serve(cipher::IAssistantBackend* backend, const std::string& input, bool* clean = nullptr,
+                                  const cipher::ServeOptions& options = cipher::ServeOptions{}) {
     std::istringstream in(input);
     std::ostringstream out;
-    const int rc = cipher::run_serve(backend, in, out);
+    const int rc = cipher::run_serve(backend, in, out, 30.0, options);
     std::vector<nlohmann::json> replies;
     std::istringstream lines(out.str());
     std::string line;
@@ -69,7 +70,7 @@ void test_ok_reply_echoes_id() {
     const auto r = serve(&backend, "{\"id\":\"7\",\"session\":\"s\",\"text\":\"what is 2+2?\"}\n", &clean);
     check(clean && r.size() == 1 && r[0]["id"] == "7" && r[0]["status"] == "ok" && r[0]["text"] == "Four.",
           "ok: reply carries id, text, status", r.empty() ? "no output" : r[0].dump());
-    check(backend.last_request.prompt == "what is 2+2?" && backend.last_request.local_only &&
+    check(backend.last_request.prompt.find("User: what is 2+2?") != std::string::npos && backend.last_request.local_only &&
               !backend.last_request.request_tools,
           "ok: plain local request without tools", "request flags changed");
 }
@@ -128,7 +129,8 @@ void test_utf8_and_escapes_round_trip() {
     backend.reply.status = cipher::AssistantStatus::Ok;
     backend.reply.text = "caf\xC3\xA9 \"quoted\"\nline2";
     const auto r = serve(&backend, "{\"id\":\"u\",\"text\":\"\xC3\xA9\"}\n");
-    check(r.size() == 1 && r[0]["text"] == backend.reply.text && backend.last_request.prompt == "\xC3\xA9",
+    check(r.size() == 1 && r[0]["text"] == "caf\xC3\xA9 \"quoted\" line2" &&
+              backend.last_request.prompt.find("User: \xC3\xA9\n") != std::string::npos,
           "utf-8 and newlines: stay on one protocol line", r.empty() ? "none" : r[0].dump());
 }
 
