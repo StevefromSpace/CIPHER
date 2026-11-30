@@ -111,7 +111,7 @@ void test_too_long_never_dispatches() {
 
 void test_backend_failures_report_unavailable() {
     ScriptedBackend backend;
-    backend.reply.status = cipher::AssistantStatus::Timeout;
+    backend.reply.status = cipher::AssistantStatus::ConnectionError;
     backend.reply.text = "raw internal detail";
     bool clean = false;
     auto r = serve(&backend, "{\"id\":\"3\",\"text\":\"hi\"}\n", &clean);
@@ -122,6 +122,55 @@ void test_backend_failures_report_unavailable() {
     r = serve(nullptr, "{\"id\":\"4\",\"text\":\"hi\"}\n", &clean);
     check(clean && r.size() == 1 && r[0]["status"] == "backend_unavailable" && r[0]["id"] == "4",
           "no backend configured: backend_unavailable", r.empty() ? "none" : r[0].dump());
+}
+
+void test_timeout_status_is_reported() {
+    ScriptedBackend backend;
+    backend.reply.status = cipher::AssistantStatus::Timeout;
+    backend.reply.text = "raw internal detail";
+    bool clean = false;
+    const auto r = serve(&backend, "{\"id\":\"t\",\"text\":\"hi\"}\n", &clean);
+    check(clean && r.size() == 1 && r[0]["status"] == "timeout" && r[0]["id"] == "t" &&
+              r[0]["text"].get<std::string>().find("raw internal") == std::string::npos,
+          "timeout: backend Timeout maps to timeout with speakable text", r.empty() ? "none" : r[0].dump());
+}
+
+void test_timeout_seconds_reach_the_backend() {
+    ScriptedBackend backend;
+    backend.reply.status = cipher::AssistantStatus::Ok;
+    backend.reply.text = "ok";
+    std::istringstream in("{\"id\":\"1\",\"text\":\"hi\"}\n");
+    std::ostringstream out;
+    cipher::run_serve(&backend, in, out, 7.0);
+    check(backend.last_request.timeout_seconds == 7.0, "timeout: configured seconds are passed to the backend",
+          std::to_string(backend.last_request.timeout_seconds));
+}
+
+// Re-enters run_serve from inside a backend call, so the gate sees a request already in flight.
+class ReentrantBackend : public ScriptedBackend {
+public:
+    std::string inner_output;
+    cipher::AssistantResponse execute_request(const cipher::AssistantRequest& request) override {
+        std::istringstream in("{\"id\":\"inner\",\"text\":\"hi\"}\n");
+        std::ostringstream out;
+        cipher::run_serve(this, in, out);
+        inner_output = out.str();
+        return ScriptedBackend::execute_request(request);
+    }
+};
+
+void test_busy_when_request_in_flight() {
+    ReentrantBackend backend;
+    backend.reply.status = cipher::AssistantStatus::Ok;
+    backend.reply.text = "done";
+    bool clean = false;
+    const auto r = serve(&backend, "{\"id\":\"outer\",\"text\":\"hi\"}\n", &clean);
+    const auto inner = nlohmann::json::parse(backend.inner_output, nullptr, false);
+    check(clean && r.size() == 1 && r[0]["status"] == "ok" && inner.is_object() && inner["status"] == "busy" &&
+              inner["id"] == "inner" && backend.dispatches == 1,
+          "busy: overlapping request answered busy without dispatch", backend.inner_output);
+    const auto after = serve(&backend, "{\"id\":\"b\",\"text\":\"hi\"}\n", &clean);
+    check(clean && after.size() == 1 && after[0]["status"] == "ok", "busy: gate released after the request", "gate stuck");
 }
 
 void test_utf8_and_escapes_round_trip() {
@@ -142,6 +191,9 @@ int main() {
     test_blank_lines_are_skipped_and_loop_continues();
     test_too_long_never_dispatches();
     test_backend_failures_report_unavailable();
+    test_timeout_status_is_reported();
+    test_timeout_seconds_reach_the_backend();
+    test_busy_when_request_in_flight();
     test_utf8_and_escapes_round_trip();
     std::cout << "\n" << g_passes << " passed, " << g_failures << " failed\n";
     return g_failures == 0 ? 0 : 1;
