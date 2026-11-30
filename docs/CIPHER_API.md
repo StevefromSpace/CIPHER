@@ -74,7 +74,10 @@ Rules:
   request to cancel (`session` is accepted and ignored). The cancelled
   request answers `status":"cancelled"`, is never appended to the session
   history, and the busy gate is freed. A cancel line gets no response of its
-  own; a cancel for an unknown or finished `id` is ignored. Limit: the
+  own; a cancel for an `id` that is neither queued nor in flight is dropped.
+  Input bounds: a line over 64 KiB is discarded and answered `too_long`; at
+  most 64 requests wait in the queue, extra ones are answered `busy`; at most
+  64 cancels are held, the oldest evicted first. Limit: the
   backend call cannot be interrupted. It runs on until it finishes or hits
   `tutor_timeout_seconds`, its result is dropped, and the next request waits
   for it before dispatching. Send the new request right after the cancel.

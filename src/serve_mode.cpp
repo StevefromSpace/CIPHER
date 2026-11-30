@@ -8,6 +8,7 @@
 #include <nlohmann/json.hpp>
 
 #include <condition_variable>
+#include <algorithm>
 #include <deque>
 #include <exception>
 #include <istream>
@@ -15,7 +16,6 @@
 #include <memory>
 #include <mutex>
 #include <ostream>
-#include <set>
 #include <string>
 #include <thread>
 
@@ -32,6 +32,8 @@ const char* const kTimeoutText = "Sorry, that took too long. Please ask again.";
 const char* const kCancelledText = "Okay, stopped.";
 const std::size_t kMaxSessions = 4;
 const std::size_t kMaxPendingCancels = 64;
+const std::size_t kMaxLineBytes = 64 * 1024;  // longer lines are discarded and answered too_long
+const std::size_t kMaxQueuedLines = 64;       // further requests are answered busy
 const std::size_t kMaxTopicBytes = 100;
 const std::size_t kMaxTrackedSessions = 64; // shortcut: wipe-all at the cap, S4 adds real LRU
 
@@ -41,13 +43,41 @@ struct TutorState {
 };
 
 // Lines from the reader thread plus cancel ids. Cancel lines never enter the queue.
+// A queued line. Rejected lines (oversize, queue full) carry no text, only the status to answer with.
+struct QueuedLine {
+    std::string text;
+    std::string id;
+    const char* reject = nullptr; // "too_long" or "busy"; null for a normal request
+};
+
 struct Inbox {
     std::mutex mutex;
     std::condition_variable changed;
-    std::deque<std::string> lines;
-    std::set<std::string> cancels;
+    std::deque<QueuedLine> lines;
+    std::deque<std::string> cancels; // oldest first; only ids that are queued or in flight
+    std::string active_id;           // id of the request being handled
+    bool has_active = false;
     bool eof = false;
 };
+
+// Caller holds the mutex. Removes one pending cancel for `id`; true if there was one.
+bool take_cancel(Inbox& inbox, const std::string& id) {
+    const auto it = std::find(inbox.cancels.begin(), inbox.cancels.end(), id);
+    if (it == inbox.cancels.end()) return false;
+    inbox.cancels.erase(it);
+    return true;
+}
+
+bool has_cancel(const Inbox& inbox, const std::string& id) {
+    return std::find(inbox.cancels.begin(), inbox.cancels.end(), id) != inbox.cancels.end();
+}
+
+// Caller holds the mutex. A cancel only makes sense for a request that is in flight or still queued.
+bool is_known_request(const Inbox& inbox, const std::string& id) {
+    if (inbox.has_active && inbox.active_id == id) return true;
+    return std::any_of(inbox.lines.begin(), inbox.lines.end(),
+                       [&](const QueuedLine& q) { return !q.reject && q.id == id; });
+}
 
 struct ServeContext {
     IAssistantBackend* backend;
@@ -124,17 +154,62 @@ bool parse_cancel(const std::string& line, std::string& id) {
     return true;
 }
 
+// Reads one line, keeping at most kMaxLineBytes. Returns false at end of input.
+bool read_bounded_line(std::istream& in, std::string& line, bool& oversize) {
+    line.clear();
+    oversize = false;
+    bool any = false;
+    char c;
+    while (in.get(c)) {
+        any = true;
+        if (c == '\n') return true;
+        if (oversize) continue;
+        if (line.size() >= kMaxLineBytes) {
+            oversize = true;
+            line.clear();
+            continue;
+        }
+        line.push_back(c);
+    }
+    return any;
+}
+
+std::string request_id(const std::string& line) {
+    const json request = json::parse(line, nullptr, false);
+    if (request.is_object() && request.contains("id") && request["id"].is_string()) return request["id"].get<std::string>();
+    return std::string();
+}
+
+void enqueue(Inbox& inbox, QueuedLine entry) {
+    if (entry.reject == nullptr && inbox.lines.size() >= kMaxQueuedLines) {
+        entry.text.clear();
+        entry.reject = "busy";
+    }
+    // Rejections are tiny but still bounded: past one more queue's worth they are dropped.
+    if (entry.reject != nullptr && inbox.lines.size() >= 2 * kMaxQueuedLines) return;
+    inbox.lines.push_back(std::move(entry));
+}
+
 void read_lines(std::istream& in, Inbox& inbox) {
     std::string line;
-    while (std::getline(in, line)) {
-        line = strip_utf8_bom(line);
-        if (is_blank(line)) continue;
+    bool oversize = false;
+    while (read_bounded_line(in, line, oversize)) {
+        if (!oversize) {
+            line = strip_utf8_bom(line);
+            if (is_blank(line)) continue;
+        }
         std::string id;
         const std::lock_guard<std::mutex> lock(inbox.mutex);
-        if (parse_cancel(line, id)) {
-            if (inbox.cancels.size() < kMaxPendingCancels) inbox.cancels.insert(id);
+        if (oversize) {
+            enqueue(inbox, QueuedLine{std::string(), std::string(), "too_long"});
+        } else if (parse_cancel(line, id)) {
+            if (is_known_request(inbox, id)) {
+                if (inbox.cancels.size() >= kMaxPendingCancels) inbox.cancels.pop_front(); // evict oldest
+                inbox.cancels.push_back(id);
+            }
         } else {
-            inbox.lines.push_back(line);
+            std::string rid = request_id(line);
+            enqueue(inbox, QueuedLine{line, rid, nullptr});
         }
         inbox.changed.notify_all();
     }
@@ -155,7 +230,7 @@ bool dispatch(ServeContext& ctx, const std::string& id, const AssistantRequest& 
     Inbox& inbox = ctx.inbox;
     {
         const std::lock_guard<std::mutex> lock(inbox.mutex);
-        if (inbox.cancels.erase(id) > 0) return false;
+        if (take_cancel(inbox, id)) return false;
     }
     const auto flight = std::make_shared<Flight>();
     IAssistantBackend* backend = ctx.backend;
@@ -167,14 +242,14 @@ bool dispatch(ServeContext& ctx, const std::string& id, const AssistantRequest& 
         inbox.changed.notify_all();
     });
     std::unique_lock<std::mutex> lock(inbox.mutex);
-    inbox.changed.wait(lock, [&] { return flight->done || inbox.cancels.count(id) > 0; });
+    inbox.changed.wait(lock, [&] { return flight->done || has_cancel(inbox, id); });
     if (!flight->done) {
-        inbox.cancels.erase(id);
+        take_cancel(inbox, id);
         lock.unlock();
         ctx.orphan = std::move(worker);
         return false;
     }
-    inbox.cancels.erase(id);
+    take_cancel(inbox, id);
     result = flight->response;
     lock.unlock();
     worker.join();
@@ -263,19 +338,28 @@ int run_serve(IAssistantBackend* backend, std::istream& in, std::ostream& out, d
     }
     std::thread reader(read_lines, std::ref(in), std::ref(ctx.inbox));
     for (;;) {
-        std::string line;
+        QueuedLine entry;
         {
             std::unique_lock<std::mutex> lock(ctx.inbox.mutex);
             ctx.inbox.changed.wait(lock, [&] { return !ctx.inbox.lines.empty() || ctx.inbox.eof; });
             if (ctx.inbox.lines.empty()) break;
-            line = ctx.inbox.lines.front();
+            entry = std::move(ctx.inbox.lines.front());
             ctx.inbox.lines.pop_front();
+            ctx.inbox.active_id = entry.id;
+            ctx.inbox.has_active = true;
         }
         try {
-            handle_line(line, ctx, out);
+            if (entry.reject != nullptr) {
+                write_line(out, entry.id, entry.reject[0] == 'b' ? kBusyText : kTooLongText, entry.reject);
+            } else {
+                handle_line(entry.text, ctx, out);
+            }
         } catch (const std::exception&) {
             write_line(out, "", kUnavailableText, "backend_unavailable");
         }
+        const std::lock_guard<std::mutex> lock(ctx.inbox.mutex);
+        take_cancel(ctx.inbox, entry.id); // a leftover cancel must not hit a later request with the same id
+        ctx.inbox.has_active = false;
     }
     reader.join();
     if (ctx.orphan.joinable()) ctx.orphan.join();
