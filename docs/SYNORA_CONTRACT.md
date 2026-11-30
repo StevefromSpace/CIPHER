@@ -1,5 +1,9 @@
 # Synora <-> CIPHER Serve Contract
 
+**Canonical contract: `docs/CIPHER_API.md`.** This file is Synora's profile of
+that generic API: one client among others. Where the two differ, `CIPHER_API.md`
+wins.
+
 CIPHER is an **optional alternative backend** for Synora's tutor. Synora's
 PRIMARY model is always the default and the fallback. Design context:
 `docs/SYNORA_TUTOR_INTEGRATION.md` (section 3.1). Reference mock client:
