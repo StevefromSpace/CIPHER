@@ -107,7 +107,7 @@ Read from `cipher.conf` (parsed in `src/config.cpp`). Defaults are in code.
 | `ollama_port` | (unset) | **[built]** | Local Ollama port. Only one backend key may be set. |
 | `max_prompt_bytes` | 32768 | **[built]**, fixed in `ContextBudget` | Largest accepted `text`. |
 | `max_context_bytes` | 131072 | **[built]**, fixed in `ContextBudget` | Bound on history plus prompt. |
-| `serve_profile` | `tutor` | **[built]** | Persona; only `tutor` exists. |
+| `serve_profile` | `tutor` | **[built]** | Persona: `tutor` or `assistant` (general voice assistant: no topic/level wording; an empty sanitized reply returns status `ok` with "Sorry, I didn't catch an answer for that." instead of `backend_unavailable`). |
 | `tutor_max_turns` | 6 | **[built]** | Turns kept per session, 1-20. |
 | `tutor_max_reply_bytes` | 600 | **[built]** | Reply cap, cut on a sentence boundary, 50-4000. |
 | `tutor_timeout_seconds` | 30 | **[built]** | Backend timeout that produces `timeout`, 1-300. |

@@ -180,7 +180,39 @@ void test_state_persistence() {
 
 } // namespace
 
+void test_assistant_profile() {
+    const std::string prompt = cipher::tutor_system_prompt("math", "beginner", "assistant");
+    check(prompt.find("voice assistant") != std::string::npos && prompt.find("tutor") == std::string::npos &&
+              prompt.find("learner") == std::string::npos && prompt.find("topic") == std::string::npos,
+          "assistant: general persona, no tutor wording", prompt);
+    check(prompt.find("Current topic") == std::string::npos && prompt.find("Learner level") == std::string::npos,
+          "assistant: ignores topic and level context", prompt);
+
+    ScriptedBackend backend;
+    backend.reply.status = cipher::AssistantStatus::Ok;
+    backend.reply.text = "```\nonly code\n```";
+    cipher::ServeOptions options;
+    options.profile = "assistant";
+    const std::string empty = run(backend, "{\"id\":\"1\",\"text\":\"hi\"}\n", options);
+    const auto j = nlohmann::json::parse(empty);
+    check(j["status"] == "ok" && j["text"] == "Sorry, I didn't catch an answer for that.",
+          "assistant: empty sanitized reply gets polite fallback", empty);
+    check(backend.last_prompt.find("voice assistant") != std::string::npos, "assistant: serve uses assistant prompt",
+          backend.last_prompt);
+
+    backend.reply.text = "It is **blue**.";
+    check(nlohmann::json::parse(run(backend, "{\"id\":\"2\",\"text\":\"sky?\"}\n", options))["text"] == "It is blue.",
+          "assistant: sanitizer still applies", "not sanitized");
+
+    options.profile = "tutor";
+    backend.reply.text = "```\nonly code\n```";
+    check(nlohmann::json::parse(run(backend, "{\"id\":\"3\",\"text\":\"hi\"}\n", options))["status"] ==
+              "backend_unavailable",
+          "tutor: empty reply still backend_unavailable", "tutor behaviour changed");
+}
+
 int main() {
+    test_assistant_profile();
     test_prompt_and_sanitizer();
     test_warmup();
     test_serve_wiring();
