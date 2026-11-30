@@ -5,8 +5,9 @@ Status: canonical, client-agnostic contract for the serve mode. Any client
 live in their own documents, e.g. `docs/SYNORA_CONTRACT.md` (Synora is one
 client and one profile of this contract, not the contract itself).
 
-Legend: **[built]** exists in `src/serve_mode.cpp` today; **[planned]** is
-designed but not yet implemented (slice noted).
+Legend: **[built]** exists in `src/serve_mode.cpp` and related modules today
+(S1-S5 merged); **[planned]** is designed but not implemented (only S6 cloud
+fallback remains).
 
 ## 1. Transport
 
@@ -35,10 +36,12 @@ Response:
 | Field | Direction | Type | Rule |
 |-------|-----------|------|------|
 | `id` | both | string | Chosen by the client, unique per request. Echoed in the response. **[built]** |
-| `session` | request | string | Stable per conversation. Keys in-process history (section 3). **[built]** |
+| `session` | request | string | Stable per conversation. Keys in-process history (section 3). Optional, default `"default"`; empty string is `bad_request`. **[built]** |
+| `topic` | request | string, optional | Tutor topic for the session, first 100 bytes, control characters become spaces. Non-string is `bad_request`. **[built]** |
+| `level` | request | string, optional | `beginner`, `intermediate` or `advanced`; anything else (including empty) is `bad_request`. **[built]** |
 | `text` | request | string | Non-blank UTF-8 prompt. Must be at most `max_prompt_bytes` (32768). **[built]** |
 | `text` | response | string | Reply, or a speakable fallback sentence for non-`ok` statuses. **[built]** |
-| `status` | response | string | One of the statuses in section 4. **[built]** for four of six. |
+| `status` | response | string | One of the statuses in section 4. **[built]**, all six. |
 | `source` | response | string, optional | `"local"` or `"cloud"`. Not emitted yet. **[planned: S6, cloud fallback, off by default]** |
 
 Rules:
@@ -54,12 +57,18 @@ Rules:
 
 - `session` identifies one conversation. The client chooses it and keeps it
   stable for the whole conversation.
-- **[built]:** an in-process `ConversationHistory` keyed by `session` feeds
-  earlier turns to the backend, bounded by `tutor_max_turns`.
-- **[planned]:** a `max_context_bytes` bound. Oldest turns are dropped first.
-  The system prompt and the current utterance are never dropped. Live sessions
-  are capped with least-recently-used eviction (S4). History is never written
-  to disk.
+- **[built]** Each request is wrapped in the tutor persona plus the session's
+  `ConversationHistory` (bounded by `tutor_max_turns`, `max_context_bytes`
+  and `max_prompt_bytes`; oldest turns dropped first; the system prompt and
+  current utterance never dropped; over the ceiling fails closed as
+  `too_long`). At most 4 sessions are kept, least recently used evicted.
+  History is in-process only and never written to disk. Only `ok` turns are
+  recorded.
+- **[built]** `topic` and `level` are kept per session in process (tracked
+  state for up to 64 sessions, then all tracked state is cleared: shortcut)
+  and saved to memory as `tutor_<session>_topic` / `_level` (category
+  `general`) when memory is enabled and policy allows. Utterances are not
+  parsed for topic changes; the client sends `topic`.
 - A barge-in is a new request with the same `session`. There is no
   cancellation in v1. The running generation finishes, and the client ignores
   its response by `id`.
@@ -71,12 +80,12 @@ Rules:
 | `ok` | reply produced | the reply | **[built]** |
 | `bad_request` | not JSON, not an object, `id` or `text` missing or not a string, or blank `text` | speakable apology | **[built]** |
 | `too_long` | `text` larger than `max_prompt_bytes` | ask the user to shorten | **[built]** |
-| `busy` | a request is already in flight | "one moment" | **[planned: S4]** |
-| `timeout` | backend exceeded `tutor_timeout_seconds` | speakable retry prompt | **[planned: S4]** |
+| `busy` | a request is already in flight (`ServeGate`) | "one moment" | **[built]** |
+| `timeout` | backend exceeded `tutor_timeout_seconds` | speakable retry prompt | **[built]** |
 | `backend_unavailable` | no backend, backend error, or any unexpected internal error | speakable fallback | **[built]** |
 
-Until S4, every backend failure, including a timeout, is reported as
-`backend_unavailable`. Clients must treat any status other than `ok` as a
+A backend timeout is `timeout`; any other backend failure, an empty
+sanitized reply, or an internal error is `backend_unavailable`. Clients must treat any status other than `ok` as a
 failure for that turn.
 
 Clients must treat an unknown `status` as a protocol violation (section 6).
@@ -90,12 +99,12 @@ Read from `cipher.conf` (parsed in `src/config.cpp`). Defaults are in code.
 | `ollama_model` | `qwen2.5:3b` | **[built]** | Model used by the Ollama backend. |
 | `ollama_port` | (unset) | **[built]** | Local Ollama port. Only one backend key may be set. |
 | `max_prompt_bytes` | 32768 | **[built]**, fixed in `ContextBudget` | Largest accepted `text`. |
-| `max_context_bytes` | 131072 | **[planned: S2 wiring]** | Bound on history plus prompt. |
-| `tutor_max_turns` | 6 | **[built]** | Turns kept per session. |
-| `tutor_max_reply_bytes` | 600 | **[built]** | Reply cap, cut on a sentence boundary. |
-| `tutor_timeout_seconds` | 30 | **[built]** | Backend timeout that produces `timeout`. |
+| `max_context_bytes` | 131072 | **[built]**, fixed in `ContextBudget` | Bound on history plus prompt. |
+| `serve_profile` | `tutor` | **[built]** | Persona; only `tutor` exists. |
+| `tutor_max_turns` | 6 | **[built]** | Turns kept per session, 1-20. |
+| `tutor_max_reply_bytes` | 600 | **[built]** | Reply cap, cut on a sentence boundary, 50-4000. |
+| `tutor_timeout_seconds` | 30 | **[built]** | Backend timeout that produces `timeout`, 1-300. |
 | `serve_warmup` | true | **[built]** | At startup `--serve` sends one tiny throwaway prompt so the model is loaded before the first turn. Result ignored, never in history, bounded by the timeout, never fails startup. |
-
 
 ## 6. Client obligations
 
@@ -114,7 +123,7 @@ Read from `cipher.conf` (parsed in `src/config.cpp`). Defaults are in code.
 - The client does speech-to-text and text-to-speech. It passes CIPHER the
   transcript as `text` and speaks the returned `text`.
 - Replies are plain text. Ask the backend for short spoken sentences, and let
-  the client strip markdown if it needs to. The reply sanitizer is planned (S3).
+  the client strip markdown if it needs to. The reply sanitizer is built (S3) and runs on every reply.
 - Barge-in is the client's job: stop playback, send the new request with the
   same `session`, and ignore older `id`s.
 

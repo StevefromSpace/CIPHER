@@ -1,6 +1,9 @@
 # Synora Tutor Integration
 
-Status: proposal. Deadline: 2026-12-29. Canonical serve contract:
+Status: as built. S1-S5 are merged (last verified `main` `dcd2d8a`); S6 (cloud
+fallback) is design-only and awaiting owner decisions. This document was the
+proposal; sections now say what is built and what is not. Deadline: 2026-12-29.
+Handover: `docs/HANDOFF.md`. Canonical serve contract:
 `docs/CIPHER_API.md`; Synora is one client and profile of it, not the contract.
 
 ## 1. Goal and non-goals
@@ -13,7 +16,7 @@ CIPHER is an ALTERNATIVE backend inside Synora, not the primary one: Synora
 keeps its own default path, and CIPHER is used where local, provider-independent
 operation is wanted.
 
-Non-goals: audio in CIPHER, HTTP server, tool use in tutor mode, new
+Non-goals (still true): audio in CIPHER, HTTP server, tool use in tutor mode, new
 dependencies, mandatory cloud use (an OPTIONAL, off-by-default cloud fallback
 is slice S6, see `docs/CLOUD_FALLBACK.md`), any use of `EventMessage` (reserved for the voice path in
 `docs/ROADMAP.md`, line ~202; this plan stays text-only on purpose).
@@ -21,22 +24,18 @@ is slice S6, see `docs/CLOUD_FALLBACK.md`), any use of `EventMessage` (reserved 
 We have no Synora source. Assumption: Synora can spawn a child process and
 read/write its stdin/stdout. Everything below is verified against that only.
 
-## 2. Verified starting point
+## 2. Starting point (at proposal time) and what changed
 
-| Fact | Where |
-|------|-------|
-| `main()` is a REPL, no CLI flags, config file `cipher.conf` | `src/main.cpp` |
-| `ContextBudget` has `max_prompt_bytes` 32768, `max_context_bytes` 131072, `max_history_turns` 20; only `max_prompt_bytes` is enforced | `include/cipher/assistant_backend.hpp`, `src/assistant_backend.cpp` (Invariant 5 comment) |
-| No `ConversationHistory` class exists | repo-wide search |
-| Ollama backend is stateless `/api/generate` with one prompt string | `src/ollama_backend.cpp` (`build_generate_body`) |
-| nlohmann/json 3.11.3 is already vendored | `CMakeLists.txt:184` |
-| Default model `qwen2.5:3b`; config has `ollama_port` but no model key | `src/config.cpp` |
-| Memory with permission policy; `ask --memory` needs exact `yes` | `include/cipher/memory.hpp`, `src/ask_commands.cpp` |
-| `ScriptedBackend` test double exists | `tests/test_ask_commands.cpp` |
-| Mock-only external adapter pattern | `integrations/ovos/`, `integrations/contract.py` |
-
-Hardware: 8 GB RAM, Ollama local only. `qwen2.5:3b` failed the tool loop
-(Phase C), so tutor mode uses plain chat with no tools.
+| Proposal-time fact | As built |
+|--------------------|----------|
+| `main()` was a REPL with no CLI flags | `cipher --serve` added (`src/main.cpp`); without it the REPL is unchanged (regression test `serve_repl_regression.cmake`) |
+| Only `max_prompt_bytes` enforced | `max_context_bytes` and `max_history_turns` enforced by `ConversationHistory::build_prompt()` (S2) |
+| No `ConversationHistory` | `include/cipher/conversation_history.hpp`, `src/conversation_history.cpp`, `tests/test_conversation_history.cpp` |
+| Ollama backend is stateless `/api/generate` | unchanged; history is sent as role-tagged text in the prompt |
+| nlohmann/json 3.11.3 already vendored | used by `src/serve_mode.cpp`; no new dependency was added |
+| Default model `qwen2.5:3b`, no model key | `ollama_model` key added (default `qwen2.5:3b`) |
+| Memory with permission policy | reused unchanged for tutor topic/level |
+| `ScriptedBackend` test double | used by `tests/test_serve_mode.cpp`, `tests/test_tutor.cpp` |
 
 ## 3. Design
 
@@ -72,25 +71,33 @@ sequentially through `AssistantManager::submit`.
   back to check understanding, level-appropriate wording.
 - A reply sanitizer strips markdown characters and truncates at
   `tutor_max_reply_bytes` on a sentence boundary, so TTS never reads symbols.
-- State per session: `topic`, `level` (beginner/intermediate/advanced) stored
-  through existing memory under keys `tutor_<session>_topic` and
-  `tutor_<session>_level`, category `preference`, written only when the
-  learner or Synora sets them via a request field or an explicit "set topic"
-  utterance, and only when the memory `PermissionPolicy` allows. `memory_deny`
-  disables persistence entirely; the tutor then works from in-process state.
+- State per session: `topic`, `level` (beginner/intermediate/advanced). **Built:**
+  both arrive only as optional request fields `topic` and `level`; there is
+  NO parsing of a "set topic" utterance (planned in the proposal, not built;
+  the client sends the field). They are kept in process and, when memory is
+  enabled and `PermissionPolicy` allows, saved as `tutor_<session>_topic` and
+  `tutor_<session>_level`. The category is `general` (the default of
+  `MemoryCommands::remember`, `src/memory_commands.cpp`), NOT `preference` as
+  the proposal said. `memory_deny` makes persistence fail silently; the tutor
+  then works from in-process state.
+- Shortcut: in-process tracked state is capped at 64 sessions; at the cap a new
+  session wipes all tracked state (`kMaxTrackedSessions`, `src/serve_mode.cpp`).
+  Upgrade to real LRU if a client uses many sessions. History itself has a real
+  4-session LRU. `ServeGate` is a process-wide flag, fine for one serve loop per
+  process.
 - Free-text learner utterances are never persisted (privacy, section 6).
 
-### 3.3 Bounded context (closes the deferred ContextBudget item)
+### 3.3 Bounded context (built, S2 + S3)
 
-- New `ConversationHistory`: ring of (user, assistant) turns per session id,
-  in process only, built into the prompt as plain role-tagged text because
+- `ConversationHistory`: ring of (user, assistant) turns per session id, in
+  process only, built into the prompt as plain role-tagged text because
   `/api/generate` is stateless.
-- Enforce `max_history_turns` and `max_context_bytes` in
-  `validate_assistant_request`, dropping oldest turns first, never the system
-  prompt or the current utterance. Tutor default is 6 turns (not 20) for
-  3B-model latency and RAM.
-- Cap live sessions (e.g. 4, least recently used evicted).
-- Update the Invariant 5 comment and `docs/PROJECT_STATE.md` when merged.
+- `build_prompt()` enforces `max_history_turns` and the byte ceiling
+  (min of `max_context_bytes`, `max_prompt_bytes`), dropping oldest turns first,
+  never the system prompt or current utterance; over the ceiling it fails
+  closed (`too_long`). Tutor default is 6 turns (`tutor_max_turns`).
+- At most 4 live sessions, least recently used evicted.
+- Only `ok` turns are recorded in history.
 
 ### 3.4 Who does what
 
@@ -107,13 +114,14 @@ sequentially through `AssistantManager::submit`.
 There is no request cancellation in v1: a barge-in cannot abort a running
 generation, it only makes Synora ignore that response (see risks).
 
-### 3.5 Config
+### 3.5 Config (built)
 
-New keys in `cipher.conf` (parsed in `src/config.cpp`, defaults in code):
-`ollama_model` (default `qwen2.5:3b`), `tutor_max_turns` (6),
-`tutor_max_reply_bytes` (600), `tutor_timeout_seconds` (30).
+Keys in `cipher.conf` (parsed in `src/config.cpp`, defaults in code, all
+built): `ollama_model` (`qwen2.5:3b`), `serve_profile` (`tutor`),
+`tutor_max_turns` (6, 1-20), `tutor_max_reply_bytes` (600, 50-4000),
+`tutor_timeout_seconds` (30, 1-300). Documented in `cipher.conf.example`.
 
-## 4. Test plan
+## 4. Test plan (implemented as listed; no live model in CI)
 
 No live model in CI. All tests use `ScriptedBackend` (pattern from
 `tests/test_ask_commands.cpp`) and a stream-driven serve loop (istream/ostream
@@ -130,16 +138,16 @@ injected, so no process spawning).
 
 ## 5. Slices and schedule
 
-Each slice is one small PR with its own tests; owner merges.
+Each slice was one small PR with its own tests; owner merges. Status column added.
 
-| Slice | Content | Acceptance |
-|-------|---------|------------|
-| S1 | `--serve` loop, protocol, statuses, `ollama_model` key | scripted round-trip tests pass; REPL tests unchanged; stdout has only protocol lines |
-| S2 | `ConversationHistory`, enforce `max_history_turns`/`max_context_bytes` | cap tests pass; deferred budget item closed in docs |
-| S3 | persona prompt, sanitizer, tutor state in memory | sanitizer and permission tests pass; no free text persisted |
-| S4 | hardening: LRU sessions, `busy`, timeouts, config keys | fault tests (backend down, timeout) return speakable text |
-| S5 | `integrations/synora/` mock client + contract doc, real-model check | mock client drives serve end to end; owner records real `qwen2.5:3b` latency and quality |
-| S6 | optional cloud fallback via loopback proxy, off by default (`docs/CLOUD_FALLBACK.md`) | scripted-backend tests only, no live call in CI; starts only after the owner approvals in CLOUD_FALLBACK.md section 6 |
+| Slice | Status | Content | Acceptance |
+|-------|--------|---------|------------|
+| S1 | MERGED | `--serve` loop, protocol, statuses, `ollama_model` key | scripted round-trip tests pass; REPL tests unchanged; stdout has only protocol lines |
+| S2 | MERGED | `ConversationHistory`, enforce `max_history_turns`/`max_context_bytes` | cap tests pass; deferred budget item closed in docs |
+| S3 | MERGED (no "set topic" parsing) | persona prompt, sanitizer, tutor state in memory | sanitizer and permission tests pass; no free text persisted |
+| S4 | MERGED | hardening: LRU sessions, `busy`, timeouts, config keys | fault tests (backend down, timeout) return speakable text |
+| S5 | MERGED (mock client; real-model latency check NOT yet recorded) | `integrations/synora/` mock client + contract doc, real-model check | mock client drives serve end to end; owner records real `qwen2.5:3b` latency and quality |
+| S6 | DESIGN ONLY, WAITING_FOR_OWNER | optional cloud fallback via loopback proxy, off by default (`docs/CLOUD_FALLBACK.md`) | scripted-backend tests only, no live call in CI; starts only after the owner approvals in CLOUD_FALLBACK.md section 6 |
 
 | Week | Dates | Work |
 |------|-------|------|
@@ -150,7 +158,7 @@ Each slice is one small PR with its own tests; owner merges.
 | S6 | unscheduled | owner-gated, outside the 12-29 deadline scope |
 | buffer | 12-28, 12-29 | fixes, real-model run with Synora, no new scope |
 
-Cut order if behind: (1) sample client in S5, (2) LRU and `busy` in S4,
+Schedule and cut order below are historical (all of S1-S5 landed). Cut order was: (1) sample client in S5, (2) LRU and `busy` in S4,
 (3) state persistence in S3 (keep in-process state), (4) sanitizer (Synora
 strips markdown itself). S6 is outside the cut order: skipped unless the owner approves it.
 Never cut: S1, history bounds, the REPL isolation

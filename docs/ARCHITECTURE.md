@@ -198,7 +198,22 @@ their explicit gates and evidence requirements are met.
 
 Model-facing tools (v1.0.0, opt-in via `model_tool_calls`): `time.now`, `system.info`, `filesystem.read`, `filesystem.list`, and `memory.search`, each under its own policy and exact-`yes` confirmation. The v1 loop is described in `docs/V1_ASSISTANT_LOOP.md`, including its limits.
 
+## Serve mode (`cipher --serve`)
+
+`cipher --serve` (`src/main.cpp`) replaces the REPL with a JSON Lines loop over stdin/stdout for an external voice app (Synora). Contract: `docs/CIPHER_API.md`. Same backend selection as `ask`; no sockets are opened by serve itself.
+
+| Module | Files | Role |
+|--------|-------|------|
+| serve_mode | `include/cipher/serve_mode.hpp`, `src/serve_mode.cpp` | `run_serve()`: parse line, validate, build prompt, submit via `AssistantManager::submit`, sanitize, write one response per request |
+| tutor | `include/cipher/tutor.hpp`, `src/tutor.cpp` | Named profile table (only `tutor`), system prompt, reply sanitizer (`sanitize_tutor_reply`), level check |
+| conversation_history | `include/cipher/conversation_history.hpp`, `src/conversation_history.cpp` | In-process per-session turn ring (4 sessions LRU), `build_prompt()` enforces `max_history_turns` and byte ceiling |
+| serve_gate | `include/cipher/serve_gate.hpp` (header only) | `ServeGate`: process-wide one-request-in-flight flag, source of `busy` |
+
+Memory is touched only for `tutor_<session>_topic` and `tutor_<session>_level`, through `MemoryCommands`, under the normal `PermissionPolicy`. Utterances and replies are never written to disk. Optional S6 cloud fallback is design-only (`docs/CLOUD_FALLBACK.md`).
+
 Not implemented yet (planned for future milestones):
 - Automatic memory retrieval into prompts (memory reaches a model only via owner-typed `ask --memory <id>`, local route only; see DECISIONS §20)
 - GPU acceleration and streaming output for the in-process llama.cpp backend (CPU, whole answer at once)
-- Voice and alternative interfaces (later)
+- Audio, speech recognition and speech synthesis in CIPHER (the voice app does these; `--serve` is text only)
+- Optional cloud fallback for `--serve` (S6, design-only, off by default, owner approval pending)
+- HTTP listener for `--serve` (optional loopback wrapper, needs owner decision)

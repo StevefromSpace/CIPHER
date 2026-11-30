@@ -7,7 +7,7 @@ This document is the authoritative summary of CIPHER's verified state. It provid
 ## 1. Verified Code Baseline & Repository State
 
 * **Repository:** [https://github.com/StevefromSpace/CIPHER](https://github.com/StevefromSpace/CIPHER)
-* **Active Branch:** `main`. Baseline: commit `659454e` (v1.0.0 per `docs/ROADMAP.md`; tag `v1.0.0` and GitHub release published 2026-10-29).
+* **Active Branch:** `main`. Last verified `main` SHA: `dcd2d8a` (merge of PR #89, Synora S4; Windows Release verify 2026-11-30, 37/37 CTest, see section 7). v1.0.0 per `docs/ROADMAP.md` (tag `v1.0.0` and GitHub release published 2026-10-29); Synora serve mode S1-S5 merged since. Handover: `docs/HANDOFF.md`.
 * **Historical Hardening Head:** Commit `75ebfd5531bff4c72f0e6cfdc6b64952a983dab5` (`75ebfd5`, `fix(integrations): enforce strict isolation gates and response schemas`), delivered by PR #1 (merged 2026-10-25 per `docs/ROADMAP.md`).
 * **Historical Core Baseline:** Commit `677e8455bd51f760288c122aed97c7cea88ec22b` (`677e845`)
   * **Subject:** `fix: centralize application version reporting`
@@ -22,7 +22,7 @@ This document is the authoritative summary of CIPHER's verified state. It provid
   - Clarified and documented `verified_local` across all contracts and adapters as an operator configuration assertion of loopback hostname compliance (`127.0.0.1`, `localhost`, `::1`), not hardware airgap proof.
   - Developer pipeline reproducibility via `requirements-dev.txt` (`mcp>=1.0.0`) in CI.
   - Published remote rollback tag `rollback-hardening-gate-2.1-baseline` at `ccc33273cdf3e36851b2b5b40847b90676362269`.
-* **Repository Scope:** This record describes `main` at `659454e`. The hardening items above are historical; the CI run in section 2 covers `75ebfd5` only.
+* **Repository Scope:** This record describes `main` at `dcd2d8a` (docs-only PRs may sit on top). The hardening items above are historical; the CI run in section 2 covers `75ebfd5` only.
 
 ---
 
@@ -31,7 +31,7 @@ This document is the authoritative summary of CIPHER's verified state. It provid
 * **Continuous Integration Provider:** GitHub Actions
 * **Workflow Configuration:** [.github/workflows/ci.yml](../.github/workflows/ci.yml)
 * **Triggers:** Push to `main`, Pull Requests targeting `main`.
-* **Historical Isolation Verification Head Tested:** Commit `75ebfd5` (not re-run for `659454e`).
+* **Historical Isolation Verification Head Tested:** Commit `75ebfd5` (not re-run for later commits).
 * **Workflow Run:** [Run #12 (ID: 39381571550)](https://github.com/StevefromSpace/CIPHER/actions/runs/39381571550)
 * **Status:** **Success**.
 * **Jobs:**
@@ -114,7 +114,8 @@ The codebase currently contains three modular C++17 libraries and a command-line
    * Enforces fail-closed validation: blank prompt rejection, timeout bounds [1s, 300s], non-finite IEEE 754 float rejection (`NaN`, `+Inf`, `-Inf`), complete tool execution lockdown, zero prompt budget enforcement, safe string trimming (avoiding reverse iterator decrement UB), empty action fail-closed, and local provenance route verification.
    * **Clean-Room Native Components (Extracted via Operation Source Intelligence):**
      - **Risk-Tiered Permission Policy:** `RiskTier` (`Safe`, `Monitor`, `Ask`, `Block`), `ActionDescriptor`, and `PermissionPolicy` implementing strict Dodaios-style priority order (`Blacklist` > `Whitelist` > `Default Tier`). Empty actions fail closed to `Block`.
-     - **Context Budget Bounding:** `ContextBudget` enforcing UTF-8 prompt byte bounding (`max_prompt_bytes`) to prevent context window exhaustion, strictly rejecting prompts when budget is zero. `max_context_bytes` and `max_history_turns` are enforced by `ConversationHistory::build_prompt()` (slice S2: in-process per-session turn ring, LRU session cap 4, oldest-turn-first dropping, fail-closed); it is not yet wired into serve mode (slice S3).
+     - **Context Budget Bounding:** `ContextBudget` enforcing UTF-8 prompt byte bounding (`max_prompt_bytes`) to prevent context window exhaustion, strictly rejecting prompts when budget is zero. `max_context_bytes` and `max_history_turns` are enforced by `ConversationHistory::build_prompt()` (slice S2: in-process per-session turn ring, LRU session cap 4, oldest-turn-first dropping, fail-closed); it is wired into `cipher --serve` (slice S3).
+   * **Serve mode (Synora S1-S5, merged):** `cipher --serve` runs a JSON Lines loop on stdin/stdout (`src/serve_mode.cpp`) with statuses `ok`, `bad_request`, `too_long`, `busy`, `timeout`, `backend_unavailable`. Tutor profile (`src/tutor.cpp`: persona prompt, reply sanitizer, `beginner|intermediate|advanced` level), in-process `ConversationHistory` (`src/conversation_history.cpp`, 4 sessions LRU), `ServeGate` (`include/cipher/serve_gate.hpp`, one request in flight). Config keys: `ollama_model` (default `qwen2.5:3b`), `serve_profile` (`tutor`), `tutor_max_turns` (6, 1-20), `tutor_max_reply_bytes` (600, 50-4000), `tutor_timeout_seconds` (30, 1-300). Only `tutor_<session>_topic` / `_level` go to memory (category `general`, subject to `memory_deny`). Python mock client: `integrations/synora/`. Contract: `docs/CIPHER_API.md`. The optional cloud fallback (S6) is design-only (`docs/CLOUD_FALLBACK.md`), not built.
      - **Decoupled Event Envelopes:** `EventMessage` implementing standardized wire format (`OVOS-MSG-1`) with type, payload data, session routing, and source tracking.
    * Four provider adapters in `integrations/` (144 unit tests passing 100%):
      - Shared Contract (`integrations/contract.py`): Loopback URL validation (`validate_loopback_url`) strictly limited to `{"127.0.0.1", "localhost", "::1"}` rejecting user credentials, redirect denial (`NoRedirectHandler`, `safe_urlopen`) blocking 301, 302, 303, 307, 308, and `verified_local` documented as an operator configuration assertion (22 unit tests).
@@ -152,6 +153,8 @@ CIPHER/
 │   ├── logger.hpp             # Leveled logger interface
 │   ├── memory.hpp             # Persistent memory data structures and API (v0.3)
 │   ├── memory_commands.hpp    # REPL remember/recall/forget/memories layer (depends on cipher_memory only)
+│   ├── serve_mode.hpp, serve_gate.hpp, tutor.hpp, conversation_history.hpp  # `--serve` loop, in-flight gate, tutor profile, per-session history (Synora S1-S4)
+│   ├── loopback_http.hpp      # 127.0.0.1 HTTP client used by the Ollama backend
 │   └── version.hpp.in         # Template for CMake-generated version header
 ├── integrations/
 │   ├── __init__.py            # Root package exporting all 4 bridges and contracts
@@ -167,6 +170,7 @@ CIPHER/
 │   ├── logger.cpp             # Formatted diagnostic logging
 │   ├── memory.cpp             # Persistent memory storage and atomic write (v0.3)
 │   ├── memory_commands.cpp    # REPL memory command handling and save-or-roll-back
+│   ├── serve_mode.cpp, tutor.cpp, conversation_history.cpp, loopback_http.cpp  # see headers above
 │   └── main.cpp               # Application entry point and REPL loop
 ├── tests/
 │   ├── test_assistant_backend.cpp # C++ assistant contract and policy tests (30 assertions)
@@ -232,7 +236,7 @@ ctest --test-dir build -C Release --output-on-failure
 
 ## 7. Current Test Suites & Counts
 
-**Current verified result:** on `main` `659454e`, a Windows Release build with Ninja (no `CIPHER_WITH_LLAMA`) passed 27/27 CTest tests in about 16.5 s on 2026-11-27. Synora S1 (`cipher --serve` JSON-lines mode, `ollama_model` config key) adds `cipher_serve_mode_tests` and `cipher_serve_repl_regression`; the Windows Release build with those passed 35/35 CTest tests; with S3 (`cipher_tutor_tests`) 37/37. CMake registers 28 tests at that baseline; the 28th (`cipher_llama_tests`) exists only with `CIPHER_WITH_LLAMA`. The per-target table below is the historical v0.2-era baseline (6 test binaries, 95 cases, 297 assertions, 294 on POSIX due to Win32 locking checks) and was not updated per target:
+**Current verified result:** on `main` `dcd2d8a`, `scripts/verify.ps1` (Windows Release, Ninja, no `CIPHER_WITH_LLAMA`) passed 37/37 CTest tests in about 47 s on 2026-11-30. CMake also registers `cipher_llama_tests`, only with `CIPHER_WITH_LLAMA` (not in that count). The Python adapter suites run separately in CI. The per-target table below is the historical v0.2-era baseline (6 test binaries, 95 cases, 297 assertions, 294 on POSIX due to Win32 locking checks) and was not updated per target:
 
 | Test Target | Source File | Functions / Cases | Assertions / Checks | Purpose |
 | :--- | :--- | :--- | :--- | :--- |
@@ -255,9 +259,10 @@ ctest --test-dir build -C Release --output-on-failure
 To prevent confusion or hallucination by future AI agents, the following capabilities have **NOT** been implemented:
 * **AI inference is opt-in:** the `llama.cpp` runtime exists only behind `CIPHER_WITH_LLAMA` (off by default; the 2026-11-27 build above did not enable it), and an Ollama backend exists. Per `docs/V1_ASSISTANT_LOOP.md` the llama.cpp tool path is covered by scripted tests and CI only; the Ollama path was run with a real model during development. Live external execution of the Python integration adapters remains disabled by default and was not exercised as part of the hardening gate.
 * **No Vector Search or Embeddings:** Persistent memory stores explicit, human-readable entries in local files; no vector database, semantic embeddings, or autonomous background memory extraction.
-* **No Voice / Audio:** No speech-to-text, text-to-speech, or audio capture.
+* **No Voice / Audio:** No speech-to-text, text-to-speech, or audio capture. `cipher --serve` is text only; the voice app does audio.
+* **No cloud fallback:** S6 is design-only (`docs/CLOUD_FALLBACK.md`, DECISIONS 26), no hosted-model code exists.
 * **No Operating System Automation:** No arbitrary shell execution, browser control, or GUI manipulation.
-* **No C++ Application Networking:** The C++ executable has no web server, REST API, socket listener, or outbound HTTP client. Python integration adapters contain bounded loopback transport code but do not make live calls under their safe defaults.
+* **No C++ Application Networking:** The C++ executable has no web server, REST API, or socket listener (`--serve` uses stdin/stdout). Its only network code is the 127.0.0.1 HTTP client (`src/loopback_http.cpp`) used by the Ollama backend. Python integration adapters contain bounded loopback transport code but do not make live calls under their safe defaults.
 * **No Autonomous Self-Modification:** No dynamic code rewriting or unattended system reconfiguration.
 
 ---
