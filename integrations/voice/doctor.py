@@ -156,8 +156,25 @@ def check_microphone(find_spec=importlib.util.find_spec):
     return False, "MISSING  microphone: no input device found"
 
 
-def run_doctor(repo_root, write=print):
-    """Print all checks. Returns the number of MISSING items."""
+def check_adapter_errors(adapters):
+    """Return (passed, line) per named adapter that exposes last_error(); others are skipped."""
+    results = []
+    for name, adapter in adapters.items():
+        probe = getattr(adapter, "last_error", None)
+        if probe is None:
+            continue
+        error = probe()
+        if error:
+            results.append((False, f"MISSING  {name} last error: {error}"))
+        else:
+            results.append((True, f"PASS  {name} no errors"))
+    return results
+
+
+def run_doctor(repo_root, write=print, adapters=None):
+    """Print all checks. Returns the number of MISSING items.
+
+    `adapters` ({"STT": stt, "TTS": tts}) optionally adds each live adapter's last_error()."""
     missing = 0
     checks = [
         check_python_version(),
@@ -168,6 +185,7 @@ def run_doctor(repo_root, write=print):
     checks.extend(check_optional_packages())
     checks.append(check_sapi())
     checks.append(check_microphone())
+    checks.extend(check_adapter_errors(adapters or {}))
     for passed, line in checks:
         write(line)
         missing += 0 if passed else 1

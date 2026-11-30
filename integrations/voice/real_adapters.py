@@ -4,6 +4,7 @@ UNTESTED PROTOTYPE CODE: these need audio hardware / models and are not exercise
 Each constructor raises AdapterUnavailable with a clear message if its dependency is missing.
 """
 
+import inspect
 import subprocess
 import sys
 import threading
@@ -81,8 +82,12 @@ class EnergyVad:
 
 
 class FasterWhisperStt:
-    def __init__(self, model: str = "base.en"):
-        """`model` is a faster-whisper model name (downloaded on first use) or a local model directory."""
+    def __init__(self, model: str = "base.en", hotwords: Optional[str] = None, vad_filter: bool = False):
+        """`model` is a faster-whisper model name (downloaded on first use) or a local model directory.
+        `hotwords` (space-separated terms) and `vad_filter` are passed only if this faster-whisper accepts them.
+        Hotwords without vad_filter can make Whisper invent the word in noise, so hotwords imply vad_filter."""
+        self._last_error: Optional[str] = None
+        self._hotwords, self._vad_filter = hotwords, vad_filter or bool(hotwords)
         self._np = _need("numpy", "numpy")
         fw = _need("faster_whisper", "faster-whisper")
         print(f"[voice] loading STT model {model} (first use may download it from the internet)", file=sys.stderr)
@@ -90,8 +95,27 @@ class FasterWhisperStt:
 
     def transcribe(self, frames: List[bytes]) -> str:
         pcm = self._np.frombuffer(b"".join(frames), dtype=self._np.int16).astype(self._np.float32) / 32768.0
-        segments, _ = self._model.transcribe(pcm, language="en")
-        return " ".join(s.text.strip() for s in segments)
+        try:
+            segments, _ = self._model.transcribe(pcm, language="en", **self._extra_kwargs())
+            return " ".join(s.text.strip() for s in segments)
+        except Exception as exc:
+            self._last_error = f"{type(exc).__name__}: {str(exc)[:120]}"
+            raise
+
+    def _extra_kwargs(self) -> dict:
+        try:
+            accepted = inspect.signature(self._model.transcribe).parameters
+        except (TypeError, ValueError):
+            return {}
+        extra = {}
+        if self._hotwords and "hotwords" in accepted:
+            extra["hotwords"] = self._hotwords
+        if self._vad_filter and "vad_filter" in accepted:
+            extra["vad_filter"] = True
+        return extra
+
+    def last_error(self) -> Optional[str]:
+        return self._last_error
 
 
 class SapiTts:
@@ -105,6 +129,10 @@ class SapiTts:
         if sys.platform != "win32":
             raise AdapterUnavailable("SAPI TTS is Windows-only")
         self._proc: Optional[subprocess.Popen] = None
+        self._last_error: Optional[str] = None
+
+    def last_error(self) -> Optional[str]:
+        return self._last_error
 
     def speak(self, sentence: str) -> None:
         try:
@@ -114,6 +142,7 @@ class SapiTts:
             self._proc.stdin.write(sentence)
             self._proc.stdin.close()
         except OSError as exc:
+            self._last_error = f"OSError: {exc}"
             raise AdapterUnavailable(f"powershell unavailable: {exc}") from exc
 
     def stop(self) -> None:
@@ -133,10 +162,14 @@ class PiperTts:
         self._model, self._rate = model_path, rate
         self._proc: Optional[subprocess.Popen] = None
         self._thread: Optional[threading.Thread] = None
+        self._last_error: Optional[str] = None
         try:
             subprocess.run(["piper", "--help"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
         except OSError as exc:
             raise AdapterUnavailable(f"piper executable not found on PATH: {exc}") from exc
+
+    def last_error(self) -> Optional[str]:
+        return self._last_error
 
     def speak(self, sentence: str) -> None:
         proc = subprocess.Popen(["piper", "--model", self._model, "--output-raw"], stdin=subprocess.PIPE,
@@ -144,13 +177,18 @@ class PiperTts:
         self._proc = proc
 
         def run() -> None:
-            audio = proc.communicate(sentence.encode("utf-8"))[0]
-            if self._proc is proc and audio:
-                with self._sd.RawOutputStream(samplerate=self._rate, channels=1, dtype="int16") as out:
-                    for i in range(0, len(audio), 4096):
-                        if self._proc is not proc:
-                            return
-                        out.write(audio[i:i + 4096])
+            try:
+                audio = proc.communicate(sentence.encode("utf-8"))[0]
+                if self._proc is proc and not audio and proc.returncode:
+                    self._last_error = f"piper exited with code {proc.returncode}"
+                if self._proc is proc and audio:
+                    with self._sd.RawOutputStream(samplerate=self._rate, channels=1, dtype="int16") as out:
+                        for i in range(0, len(audio), 4096):
+                            if self._proc is not proc:
+                                return
+                            out.write(audio[i:i + 4096])
+            except Exception as exc:  # playback thread must not die silently
+                self._last_error = f"{type(exc).__name__}: {str(exc)[:120]}"
             if self._proc is proc:
                 self._proc = None
 
