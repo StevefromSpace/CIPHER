@@ -67,7 +67,10 @@ ConversationHistory::BuildResult ConversationHistory::build_prompt(
         --first;
     }
 
+    static const std::string kOmittedMarker = "(Earlier conversation omitted.)\n\n";
+    result.turns_omitted = first;
     result.prompt = head;
+    if (first > 0 && used + kOmittedMarker.size() <= limit) result.prompt += kOmittedMarker;
     for (std::size_t i = first; i < n; ++i) result.prompt += turn_text(s->turns[i].user, s->turns[i].assistant);
     result.prompt += tail;
     result.turns_included = n - first;

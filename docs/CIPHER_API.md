@@ -59,7 +59,8 @@ Rules:
   stable for the whole conversation.
 - **[built]** Each request is wrapped in the tutor persona plus the session's
   `ConversationHistory` (bounded by `tutor_max_turns`, `max_context_bytes`
-  and `max_prompt_bytes`; oldest turns dropped first; the system prompt and
+  and `max_prompt_bytes`; oldest turns dropped first, with a short
+  "(Earlier conversation omitted.)" line added when they fit the budget; the system prompt and
   current utterance never dropped; over the ceiling fails closed as
   `too_long`). At most 4 sessions are kept, least recently used evicted.
   History is in-process only and never written to disk. Only `ok` turns are

@@ -24,6 +24,7 @@ public:
         std::string prompt;          // plain role-tagged text, empty when !ok
         std::string error;           // set when !ok
         std::size_t turns_included{0};
+        std::size_t turns_omitted{0}; // stored turns left out of the prompt
     };
 
     explicit ConversationHistory(std::size_t max_sessions = 4,
@@ -36,7 +37,9 @@ public:
      * first until budget.max_history_turns and the byte ceiling
      * (min(max_context_bytes, max_prompt_bytes)) are met. The system prompt and
      * the current utterance are never dropped; if they alone exceed the byte
-     * ceiling the result fails closed (ok == false).
+     * ceiling the result fails closed (ok == false). When turns were omitted a
+     * short "(Earlier conversation omitted.)" line follows the system head, but
+     * only if it still fits the byte ceiling.
      */
     BuildResult build_prompt(const std::string& session_id,
                              const std::string& system_prompt,
