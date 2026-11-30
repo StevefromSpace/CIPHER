@@ -2,7 +2,10 @@
 
 #include <nlohmann/json.hpp>
 
+#include <chrono>
+#include <condition_variable>
 #include <iostream>
+#include <mutex>
 #include <sstream>
 #include <string>
 #include <vector>
@@ -173,6 +176,106 @@ void test_busy_when_request_in_flight() {
     check(clean && after.size() == 1 && after[0]["status"] == "ok", "busy: gate released after the request", "gate stuck");
 }
 
+// Blocks in the backend until released, so a cancel can arrive while the request is in flight.
+class BlockingBackend : public ScriptedBackend {
+public:
+    std::mutex m;
+    std::condition_variable cv;
+    bool started = false;
+    bool released = false;
+    cipher::AssistantResponse execute_request(const cipher::AssistantRequest& request) override {
+        std::unique_lock<std::mutex> lock(m);
+        started = true;
+        cv.notify_all();
+        cv.wait_for(lock, std::chrono::seconds(10), [&] { return released; });
+        lock.unlock();
+        return ScriptedBackend::execute_request(request);
+    }
+    void wait_started() {
+        std::unique_lock<std::mutex> lock(m);
+        cv.wait_for(lock, std::chrono::seconds(10), [&] { return started; });
+    }
+    void release() {
+        const std::lock_guard<std::mutex> lock(m);
+        released = true;
+        cv.notify_all();
+    }
+};
+
+// Input that delivers `first`, then (once the backend is busy) `second`, then releases the backend and ends.
+class StagedBuf : public std::streambuf {
+public:
+    StagedBuf(BlockingBackend& b, std::string first, std::string second)
+        : backend_(b), first_(std::move(first)), second_(std::move(second)) {}
+
+protected:
+    int_type underflow() override {
+        if (stage_ == 0) {
+            buf_ = first_;
+        } else if (stage_ == 1) {
+            backend_.wait_started();
+            buf_ = second_;
+        } else {
+            backend_.release();
+            return traits_type::eof();
+        }
+        ++stage_;
+        setg(&buf_[0], &buf_[0], &buf_[0] + buf_.size());
+        return traits_type::to_int_type(buf_[0]);
+    }
+
+private:
+    BlockingBackend& backend_;
+    std::string first_, second_, buf_;
+    int stage_ = 0;
+};
+
+void test_cancel_in_flight_request() {
+    BlockingBackend backend;
+    backend.reply.status = cipher::AssistantStatus::Ok;
+    backend.reply.text = "late answer";
+    StagedBuf buf(backend, "{\"id\":\"1\",\"session\":\"s\",\"text\":\"hi\"}\n{\"id\":\"2\",\"session\":\"s\",\"text\":\"again\"}\n",
+                  "{\"id\":\"1\",\"session\":\"s\",\"cancel\":true}\n");
+    std::istream in(&buf);
+    std::ostringstream out;
+    cipher::run_serve(&backend, in, out);
+    std::vector<nlohmann::json> r;
+    std::istringstream lines(out.str());
+    std::string line;
+    while (std::getline(lines, line)) r.push_back(nlohmann::json::parse(line, nullptr, false));
+    check(r.size() == 2 && r[0]["id"] == "1" && r[0]["status"] == "cancelled" && !r[0]["text"].get<std::string>().empty(),
+          "cancel: in-flight request answers cancelled", out.str());
+    check(r.size() == 2 && r[1]["id"] == "2" && r[1]["status"] == "ok", "cancel: gate freed, next request is served",
+          out.str());
+}
+
+void test_cancelled_turn_not_in_history() {
+    BlockingBackend backend;
+    backend.reply.status = cipher::AssistantStatus::Ok;
+    backend.reply.text = "late answer";
+    StagedBuf buf(backend, "{\"id\":\"1\",\"session\":\"s\",\"text\":\"SECRET-CANCELLED\"}\n{\"id\":\"2\",\"session\":\"s\",\"text\":\"next\"}\n",
+                  "{\"id\":\"1\",\"cancel\":true}\n");
+    std::istream in(&buf);
+    std::ostringstream out;
+    cipher::run_serve(&backend, in, out);
+    check(backend.last_request.prompt.find("SECRET-CANCELLED") == std::string::npos,
+          "cancel: cancelled turn never reaches ConversationHistory", backend.last_request.prompt);
+}
+
+void test_cancel_before_dispatch_and_unknown_cancel() {
+    ScriptedBackend backend;
+    backend.reply.status = cipher::AssistantStatus::Ok;
+    backend.reply.text = "ok";
+    bool clean = false;
+    auto r = serve(&backend, "{\"id\":\"1\",\"text\":\"hi\"}\n{\"id\":\"1\",\"cancel\":true}\n", &clean);
+    // Reader may see the cancel before or after the request ran; either is a valid single response.
+    check(clean && r.size() == 1 && (r[0]["status"] == "cancelled" || r[0]["status"] == "ok"),
+          "cancel: queued cancel yields exactly one response", r.empty() ? "none" : r[0].dump());
+    r = serve(&backend, "{\"id\":\"9\",\"cancel\":true}\n{\"id\":\"2\",\"text\":\"hi\"}\n", &clean);
+    check(clean && r.size() == 1 && r[0]["id"] == "2" && r[0]["status"] == "ok",
+          "cancel: unknown id is ignored with no response", r.empty() ? "none" : r[0].dump());
+}
+
 void test_utf8_and_escapes_round_trip() {
     ScriptedBackend backend;
     backend.reply.status = cipher::AssistantStatus::Ok;
@@ -195,6 +298,9 @@ int main() {
     test_timeout_seconds_reach_the_backend();
     test_busy_when_request_in_flight();
     test_utf8_and_escapes_round_trip();
+    test_cancel_in_flight_request();
+    test_cancelled_turn_not_in_history();
+    test_cancel_before_dispatch_and_unknown_cancel();
     std::cout << "\n" << g_passes << " passed, " << g_failures << " failed\n";
     return g_failures == 0 ? 0 : 1;
 }

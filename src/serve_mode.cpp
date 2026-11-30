@@ -7,11 +7,17 @@
 
 #include <nlohmann/json.hpp>
 
+#include <condition_variable>
+#include <deque>
 #include <exception>
 #include <istream>
 #include <map>
+#include <memory>
+#include <mutex>
 #include <ostream>
+#include <set>
 #include <string>
+#include <thread>
 
 namespace cipher {
 namespace {
@@ -23,7 +29,9 @@ const char* const kTooLongText = "That was too long for me. Please say it in a s
 const char* const kUnavailableText = "Sorry, I cannot answer right now.";
 const char* const kBusyText = "One moment, please.";
 const char* const kTimeoutText = "Sorry, that took too long. Please ask again.";
+const char* const kCancelledText = "Okay, stopped.";
 const std::size_t kMaxSessions = 4;
+const std::size_t kMaxPendingCancels = 64;
 const std::size_t kMaxTopicBytes = 100;
 const std::size_t kMaxTrackedSessions = 64; // shortcut: wipe-all at the cap, S4 adds real LRU
 
@@ -32,12 +40,24 @@ struct TutorState {
     std::string level;
 };
 
+// Lines from the reader thread plus cancel ids. Cancel lines never enter the queue.
+struct Inbox {
+    std::mutex mutex;
+    std::condition_variable changed;
+    std::deque<std::string> lines;
+    std::set<std::string> cancels;
+    bool eof = false;
+};
+
 struct ServeContext {
     IAssistantBackend* backend;
     double timeout_seconds;
     ServeOptions options;
     ConversationHistory history;
     std::map<std::string, TutorState> states;
+    Inbox inbox;
+    // A cancelled backend call cannot be interrupted; it is kept here and joined before the next dispatch.
+    std::thread orphan;
 
     ServeContext(IAssistantBackend* b, double t, const ServeOptions& o)
         : backend(b), timeout_seconds(t), options(o), history(kMaxSessions, o.max_turns) {}
@@ -95,6 +115,72 @@ bool update_state(ServeContext& ctx, const json& request, const std::string& ses
     return true;
 }
 
+// {"id":..,"cancel":true}: cancels the in-flight (or still queued) request with that id.
+bool parse_cancel(const std::string& line, std::string& id) {
+    const json request = json::parse(line, nullptr, false);
+    if (!request.is_object() || !request.contains("cancel") || request["cancel"] != true) return false;
+    if (!request.contains("id") || !request["id"].is_string()) return false;
+    id = request["id"].get<std::string>();
+    return true;
+}
+
+void read_lines(std::istream& in, Inbox& inbox) {
+    std::string line;
+    while (std::getline(in, line)) {
+        line = strip_utf8_bom(line);
+        if (is_blank(line)) continue;
+        std::string id;
+        const std::lock_guard<std::mutex> lock(inbox.mutex);
+        if (parse_cancel(line, id)) {
+            if (inbox.cancels.size() < kMaxPendingCancels) inbox.cancels.insert(id);
+        } else {
+            inbox.lines.push_back(line);
+        }
+        inbox.changed.notify_all();
+    }
+    const std::lock_guard<std::mutex> lock(inbox.mutex);
+    inbox.eof = true;
+    inbox.changed.notify_all();
+}
+
+struct Flight {
+    bool done = false;
+    AssistantResponse response;
+};
+
+// Runs the backend on a worker so a cancel can abandon it. Returns false when cancelled.
+// shortcut: the abandoned call keeps running until its own timeout; the next dispatch joins it first.
+bool dispatch(ServeContext& ctx, const std::string& id, const AssistantRequest& request, AssistantResponse& result) {
+    if (ctx.orphan.joinable()) ctx.orphan.join();
+    Inbox& inbox = ctx.inbox;
+    {
+        const std::lock_guard<std::mutex> lock(inbox.mutex);
+        if (inbox.cancels.erase(id) > 0) return false;
+    }
+    const auto flight = std::make_shared<Flight>();
+    IAssistantBackend* backend = ctx.backend;
+    std::thread worker([flight, &inbox, backend, request] {
+        AssistantResponse response = AssistantManager::submit(backend, request);
+        const std::lock_guard<std::mutex> lock(inbox.mutex);
+        flight->response = response;
+        flight->done = true;
+        inbox.changed.notify_all();
+    });
+    std::unique_lock<std::mutex> lock(inbox.mutex);
+    inbox.changed.wait(lock, [&] { return flight->done || inbox.cancels.count(id) > 0; });
+    if (!flight->done) {
+        inbox.cancels.erase(id);
+        lock.unlock();
+        ctx.orphan = std::move(worker);
+        return false;
+    }
+    inbox.cancels.erase(id);
+    result = flight->response;
+    lock.unlock();
+    worker.join();
+    return true;
+}
+
 // Answers one non-blank line. May throw on unexpected errors; run_serve turns those into a status.
 void handle_line(const std::string& line, ServeContext& ctx, std::ostream& out) {
     const json request = json::parse(line, nullptr, false);
@@ -136,7 +222,11 @@ void handle_line(const std::string& line, ServeContext& ctx, std::ostream& out) 
         write_line(out, id, kBusyText, "busy");
         return;
     }
-    const AssistantResponse response = AssistantManager::submit(ctx.backend, backend_request);
+    AssistantResponse response;
+    if (!dispatch(ctx, id, backend_request, response)) {
+        write_line(out, id, kCancelledText, "cancelled"); // never recorded in history
+        return;
+    }
     const std::string spoken = response.is_ok() ? sanitize_tutor_reply(response.text, ctx.options.max_reply_bytes)
                                                 : std::string();
     if (response.status == AssistantStatus::Timeout) {
@@ -171,16 +261,24 @@ int run_serve(IAssistantBackend* backend, std::istream& in, std::ostream& out, d
         } catch (const std::exception&) {
         }
     }
-    std::string line;
-    while (std::getline(in, line)) {
-        line = strip_utf8_bom(line);
-        if (is_blank(line)) continue;
+    std::thread reader(read_lines, std::ref(in), std::ref(ctx.inbox));
+    for (;;) {
+        std::string line;
+        {
+            std::unique_lock<std::mutex> lock(ctx.inbox.mutex);
+            ctx.inbox.changed.wait(lock, [&] { return !ctx.inbox.lines.empty() || ctx.inbox.eof; });
+            if (ctx.inbox.lines.empty()) break;
+            line = ctx.inbox.lines.front();
+            ctx.inbox.lines.pop_front();
+        }
         try {
             handle_line(line, ctx, out);
         } catch (const std::exception&) {
             write_line(out, "", kUnavailableText, "backend_unavailable");
         }
     }
+    reader.join();
+    if (ctx.orphan.joinable()) ctx.orphan.join();
     return 0;
 }
 

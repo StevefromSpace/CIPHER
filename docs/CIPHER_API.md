@@ -41,7 +41,7 @@ Response:
 | `level` | request | string, optional | `beginner`, `intermediate` or `advanced`; anything else (including empty) is `bad_request`. **[built]** |
 | `text` | request | string | Non-blank UTF-8 prompt. Must be at most `max_prompt_bytes` (32768). **[built]** |
 | `text` | response | string | Reply, or a speakable fallback sentence for non-`ok` statuses. **[built]** |
-| `status` | response | string | One of the statuses in section 4. **[built]**, all six. |
+| `status` | response | string | One of the statuses in section 4. **[built]**, all seven. |
 | `source` | response | string, optional | `"local"` or `"cloud"`. Not emitted yet. **[planned: S6, cloud fallback, off by default]** |
 
 Rules:
@@ -69,9 +69,15 @@ Rules:
   and saved to memory as `tutor_<session>_topic` / `_level` (category
   `general`) when memory is enabled and policy allows. Utterances are not
   parsed for topic changes; the client sends `topic`.
-- A barge-in is a new request with the same `session`. There is no
-  cancellation in v1. The running generation finishes, and the client ignores
-  its response by `id`.
+- **[built]** Cancel (voice barge-in): the client sends
+  `{"id":"7","session":"s1","cancel":true}`, where `id` is the id of the
+  request to cancel (`session` is accepted and ignored). The cancelled
+  request answers `status":"cancelled"`, is never appended to the session
+  history, and the busy gate is freed. A cancel line gets no response of its
+  own; a cancel for an unknown or finished `id` is ignored. Limit: the
+  backend call cannot be interrupted. It runs on until it finishes or hits
+  `tutor_timeout_seconds`, its result is dropped, and the next request waits
+  for it before dispatching. Send the new request right after the cancel.
 
 ## 4. Statuses
 
@@ -82,6 +88,7 @@ Rules:
 | `too_long` | `text` larger than `max_prompt_bytes` | ask the user to shorten | **[built]** |
 | `busy` | a request is already in flight (`ServeGate`) | "one moment" | **[built]** |
 | `timeout` | backend exceeded `tutor_timeout_seconds` | speakable retry prompt | **[built]** |
+| `cancelled` | the client cancelled this request (section 3) | "okay, stopped" | **[built]** |
 | `backend_unavailable` | no backend, backend error, or any unexpected internal error | speakable fallback | **[built]** |
 
 A backend timeout is `timeout`; any other backend failure, an empty

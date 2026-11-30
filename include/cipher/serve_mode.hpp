@@ -15,7 +15,10 @@ namespace cipher {
  * @brief `cipher --serve`: JSON Lines request/response loop for an external voice app.
  *
  * One request per line: {"id":"7","session":"s1","text":"..."}; one response per request:
- * {"id":"7","text":"...","status":"ok|bad_request|too_long|busy|timeout|backend_unavailable"}.
+ * {"id":"7","text":"...","status":"ok|bad_request|too_long|busy|timeout|cancelled|backend_unavailable"}.
+ * {"id":"7","cancel":true} (optional "session", ignored) cancels request 7: it answers `cancelled`, is never
+ * recorded in history, and frees the gate. The backend call itself cannot be interrupted; the next dispatch
+ * waits for it (bounded by the backend timeout). A cancel line gets no response of its own.
  * `out` carries only these lines. Every failure keeps the loop alive and returns a status with
  * a short speakable text. Blank lines are skipped without a response. Returns 0 at EOF.
  * A null backend answers every valid request with backend_unavailable.
