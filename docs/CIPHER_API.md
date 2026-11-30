@@ -104,6 +104,7 @@ Read from `cipher.conf` (parsed in `src/config.cpp`). Defaults are in code.
 | `tutor_max_turns` | 6 | **[built]** | Turns kept per session, 1-20. |
 | `tutor_max_reply_bytes` | 600 | **[built]** | Reply cap, cut on a sentence boundary, 50-4000. |
 | `tutor_timeout_seconds` | 30 | **[built]** | Backend timeout that produces `timeout`, 1-300. |
+| `serve_warmup` | true | **[built]** | At startup `--serve` sends one tiny throwaway prompt so the model is loaded before the first turn. Result ignored, never in history, bounded by the timeout, never fails startup. |
 
 ## 6. Client obligations
 

@@ -248,6 +248,13 @@ ConfigResult parse_lines(std::istream& stream) {
                 result.config.tutor_timeout_seconds = seconds;
             }
 
+        } else if (key == "serve_warmup") {
+            if (value != "true" && value != "false") {
+                result.errors.push_back({line_number, "Invalid serve_warmup '" + value + "'. Use true or false."});
+            } else {
+                result.config.serve_warmup = value == "true";
+            }
+
         } else if (key == "model_tool_calls") {
             if (value != "true" && value != "false") {
                 result.errors.push_back({line_number, "Invalid model_tool_calls '" + value + "'. Use true or false."});
@@ -357,6 +364,7 @@ Config ConfigParser::defaults() noexcept {
     cfg.ollama_model = "qwen2.5:3b";
     cfg.tutor_timeout_seconds = 30.0;
     cfg.model_tool_calls = false;
+    cfg.serve_warmup = true;
     cfg.tutor_max_turns = 6;
     cfg.tutor_max_reply_bytes = 600;
     return cfg;

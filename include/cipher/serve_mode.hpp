@@ -24,6 +24,7 @@ struct ServeOptions {
     std::string profile = "tutor";     // serve_profile
     std::size_t max_turns = 6;        // tutor_max_turns
     std::size_t max_reply_bytes = 600; // tutor_max_reply_bytes
+    bool warmup = false;               // serve_warmup; main sets it from config, tests leave it off
     MemoryCommands* memory = nullptr;  // optional; only tutor_<session>_topic/_level are written
 };
 

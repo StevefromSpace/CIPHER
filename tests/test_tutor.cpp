@@ -27,6 +27,7 @@ class ScriptedBackend : public cipher::IAssistantBackend {
 public:
     cipher::AssistantResponse reply;
     std::string last_prompt;
+    int calls = 0;
     std::string backend_id() const override { return "scripted_backend"; }
     bool is_available() override { return true; }
     cipher::AssistantCapabilities capabilities() const override {
@@ -36,6 +37,7 @@ public:
     }
     cipher::AssistantResponse execute_request(const cipher::AssistantRequest& request) override {
         last_prompt = request.prompt;
+        ++calls;
         return reply;
     }
 };
@@ -74,6 +76,28 @@ void test_prompt_and_sanitizer() {
     const std::string u = cipher::sanitize_tutor_reply("\xC3\xA9\xC3\xA9\xC3\xA9\xC3\xA9", 3);
     check(u == "\xC3\xA9", "sanitizer: never splits UTF-8", u);
     check(cipher::sanitize_tutor_reply("```\nonly code\n```", 600).empty(), "sanitizer: code-only reply is empty", "");
+}
+
+void test_warmup() {
+    ScriptedBackend backend;
+    backend.reply.status = cipher::AssistantStatus::Ok;
+    backend.reply.text = "Hello.";
+    cipher::ServeOptions options;
+    options.warmup = true;
+    const std::string out = run(backend, "{\"id\":\"1\",\"text\":\"hi\"}\n", options);
+    const auto j = nlohmann::json::parse(out);
+    check(j["id"] == "1" && j["status"] == "ok" && backend.calls == 2, "warmup: one extra backend call, one response",
+          out + " calls=" + std::to_string(backend.calls));
+    check(backend.last_prompt.find("Reply with one word") == std::string::npos, "warmup: not added to history", backend.last_prompt);
+    ScriptedBackend bad;
+    bad.reply.status = cipher::AssistantStatus::Timeout;
+    std::istringstream in("");
+    std::ostringstream o;
+    check(cipher::run_serve(&bad, in, o, 30.0, options) == 0 && bad.calls == 1 && o.str().empty(),
+          "warmup: failure ignored, startup ok, no output", o.str());
+    ScriptedBackend off;
+    run(off, "{\"id\":\"1\",\"text\":\"hi\"}\n", cipher::ServeOptions{});
+    check(off.calls == 1, "warmup: off by default", std::to_string(off.calls));
 }
 
 void test_serve_wiring() {
@@ -142,6 +166,7 @@ void test_state_persistence() {
 
 int main() {
     test_prompt_and_sanitizer();
+    test_warmup();
     test_serve_wiring();
     test_state_persistence();
     std::cout << (g_failures == 0 ? "all passed\n" : "FAILURES\n");

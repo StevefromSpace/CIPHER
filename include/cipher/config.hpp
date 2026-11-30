@@ -32,6 +32,7 @@
 //   ollama_port — 127.0.0.1 port of a local Ollama server for the `ask` command (default: 0 = disabled)
 //   ollama_model — model name sent to Ollama (default: qwen2.5:3b)
 //   tutor_timeout_seconds — most seconds one `--serve` request may wait for the backend, 1-300 (default: 30)
+//   serve_warmup — true makes `--serve` send one throwaway prompt at startup to load the model (default: true)
 //   model_tool_calls — true lets `ask` answers request time.now/system.info, each needing owner "yes" (default: false)
 //   memory_deny — repeatable; a pattern that refuses memory actions, e.g. `share *` (default: none)
 //   llama_model_path — local .gguf file for the in-process llama.cpp backend; needs a
@@ -107,6 +108,7 @@ struct Config {
     std::string serve_profile = "tutor";     // --serve persona profile
     int         tutor_max_turns = 6;        // --serve: history turns per session (1-20)
     int         tutor_max_reply_bytes = 600; // --serve: reply cap in bytes (50-4000)
+    bool        serve_warmup = true;         // --serve: send one throwaway prompt at startup
     bool        model_tool_calls = false;    // Effective only when ollama_port is set
     std::vector<std::string> memory_deny;    // Blacklist patterns for memory actions ("<action> <id>")
     LlamaCppConfig llama;                    // llama_* keys
