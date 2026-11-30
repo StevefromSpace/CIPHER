@@ -58,7 +58,7 @@ log_level = info
 # memory_file
 #
 # Optional path to the persistent memory file. When set, CIPHER enables the
-# remember, recall, forget, and memories commands. Each change is saved to
+# remember, recall, forget, search, and memories commands. Each change is saved to
 # this file immediately. The file is plain text and can be read or edited by
 # hand.
 #
@@ -178,6 +178,7 @@ log_level = info
 # A pattern that refuses memory commands. Repeat the line for more patterns.
 # A pattern is matched against "<action> <id>", the action alone, or "memory".
 # Actions: remember, recall, forget, share (share = ask --memory).
+# `search` shows only entries a `recall` is allowed on.
 # `memories` lists ids only (no content), so it is not gated; a deny applies
 # to remember, recall, forget, and share on that id.
 # `*` works only at the start or end of a pattern.

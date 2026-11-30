@@ -18,6 +18,7 @@
 // ---------------------------------------------------------------------------
 
 #include <cstdint>
+#include <functional>
 #include <optional>
 #include <string>
 #include <vector>
@@ -125,6 +126,15 @@ private:
     // Helper for finding entry index
     std::optional<size_t> find_index(const std::string& id) const noexcept;
 };
+
+// Shared by the model tool memory.search and the REPL `search` command.
+// Case-insensitive substring match over id, category and content. Entries for which
+// `allowed` returns false are skipped. Returns one line per hit (id, category, content
+// cut to 200 bytes, control characters replaced by spaces), at most `max_hits` lines,
+// or an empty string when nothing matches.
+std::string search_memory_snippets(const MemoryStore& store, const std::string& keyword,
+                                   std::size_t max_hits,
+                                   const std::function<bool(const MemoryEntry&)>& allowed);
 
 } // namespace cipher
 
