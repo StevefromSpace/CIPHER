@@ -175,8 +175,9 @@ ValidationResult validate_assistant_request(
     // Invariant 5: Context budget prompt byte bounding
     // Note: max_prompt_bytes enforces the byte ceiling on request.prompt.
     // A max_prompt_bytes of 0 acts as a zero limit (rejects all prompts).
-    // Multi-turn context/history fields (max_context_bytes, max_history_turns) are reserved
-    // schema definitions and not enforced until conversation history persistence is implemented in future milestones.
+    // max_context_bytes and max_history_turns are enforced by ConversationHistory::build_prompt()
+    // (conversation_history.hpp), which drops the oldest turns first and fails closed; this
+    // validator only sees the final prompt string, so it cannot bound history itself.
     if (request.prompt.size() > request.budget.max_prompt_bytes) {
         std::ostringstream oss;
         oss << "Context budget violation: prompt size (" << request.prompt.size()

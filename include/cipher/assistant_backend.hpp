@@ -60,9 +60,9 @@ struct ActionDescriptor {
  * Scope in Milestone v0.4:
  * - max_prompt_bytes is strictly enforced during validate_assistant_request() against request.prompt.size().
  * - Setting max_prompt_bytes to 0 acts as a zero limit (rejecting any prompt with bytes > 0).
- * - Multi-turn context/history fields (max_context_bytes, max_history_turns) are reserved schema
- *   definitions for future milestones and are not actively enforced until conversation session
- *   persistence and context-window management are integrated into the core platform.
+ * - max_context_bytes and max_history_turns are enforced by ConversationHistory::build_prompt()
+ *   (cipher/conversation_history.hpp), not by validate_assistant_request(). It is not yet wired
+ *   into a caller (serve mode, slice S3).
  */
 struct ContextBudget {
     std::size_t max_prompt_bytes{32768};

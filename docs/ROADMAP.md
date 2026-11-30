@@ -39,6 +39,7 @@ Execution order is an explicit project constraint: **v0.2 → v0.3 → v0.4 → 
 ### Known limitations and deferred work
 
 - The in-process llama.cpp backend is CPU-only, returns whole answers, uses the same text `TOOL_CALL` protocol as Ollama (no native tool calling) (no streaming); it is opt-in at build time. Provider adapters are not runtime-verified for live use.
+- `ContextBudget` `max_context_bytes` / `max_history_turns` are now enforced by `ConversationHistory::build_prompt()` (S2), but the class is not yet wired into serve mode (S3); history is in-process only.
 - Persistent memory is explicit and human-readable only; no semantic search or automatic extraction.
 - Process-tree termination on POSIX is a best-effort `/proc` descendant scan (PR #65); there is no subreaper or cgroup (Issue #6).
 - Open-source license intentionally deferred per owner (ADR 23); no `LICENSE` file for now.
