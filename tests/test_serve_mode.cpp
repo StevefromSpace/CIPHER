@@ -289,6 +289,51 @@ void test_utf8_and_escapes_round_trip() {
           "utf-8 and newlines: stay on one protocol line", r.empty() ? "none" : r[0].dump());
 }
 
+void test_oversize_line_is_discarded_and_answered_too_long() {
+    ScriptedBackend backend;
+    backend.reply.status = cipher::AssistantStatus::Ok;
+    backend.reply.text = "ok";
+    bool clean = false;
+    const std::string huge(200 * 1024, 'a');
+    const auto r = serve(&backend, huge + "\n{\"id\":\"2\",\"text\":\"hi\"}\n", &clean);
+    check(clean && r.size() == 2 && r[0]["status"] == "too_long" && r[1]["id"] == "2" && r[1]["status"] == "ok" &&
+              backend.dispatches == 1,
+          "line cap: oversize line answered too_long, next line still served", r.empty() ? "none" : r[0].dump());
+}
+
+void test_queue_cap_answers_busy() {
+    BlockingBackend backend;
+    backend.reply.status = cipher::AssistantStatus::Ok;
+    backend.reply.text = "ok";
+    std::string input;
+    const int total = 101;
+    for (int i = 0; i < total; ++i) input += "{\"id\":\"" + std::to_string(i) + "\",\"text\":\"hi\"}\n";
+    StagedBuf buf(backend, input, "\n");
+    std::istream in(&buf);
+    std::ostringstream out;
+    cipher::run_serve(&backend, in, out);
+    int ok = 0, busy = 0;
+    std::istringstream lines(out.str());
+    std::string line;
+    while (std::getline(lines, line)) {
+        const auto j = nlohmann::json::parse(line, nullptr, false);
+        if (j["status"] == "ok") ++ok;
+        if (j["status"] == "busy") ++busy;
+    }
+    check(ok + busy == total && busy >= 30 && ok <= 65, "queue cap: excess requests answered busy",
+          "ok=" + std::to_string(ok) + " busy=" + std::to_string(busy));
+}
+
+void test_stale_cancel_does_not_hit_later_request() {
+    ScriptedBackend backend;
+    backend.reply.status = cipher::AssistantStatus::Ok;
+    backend.reply.text = "ok";
+    bool clean = false;
+    const auto r = serve(&backend, "{\"id\":\"1\",\"cancel\":true}\n{\"id\":\"1\",\"text\":\"hi\"}\n", &clean);
+    check(clean && r.size() == 1 && r[0]["status"] == "ok" && backend.dispatches == 1,
+          "cancel: id not queued or in flight is dropped, later same-id request runs", r.empty() ? "none" : r[0].dump());
+}
+
 } // namespace
 
 int main() {
@@ -304,6 +349,9 @@ int main() {
     test_cancel_in_flight_request();
     test_cancelled_turn_not_in_history();
     test_cancel_before_dispatch_and_unknown_cancel();
+    test_oversize_line_is_discarded_and_answered_too_long();
+    test_queue_cap_answers_busy();
+    test_stale_cancel_does_not_hit_later_request();
     std::cout << "\n" << g_passes << " passed, " << g_failures << " failed\n";
     return g_failures == 0 ? 0 : 1;
 }
