@@ -54,11 +54,12 @@ def report_adapter_errors(stt, tts, write=print) -> None:
 def main(argv=None) -> int:
     p = argparse.ArgumentParser(prog="python -m integrations.voice")
     p.add_argument("--cipher", required=True, help="path to the cipher executable")
-    p.add_argument("--config", help="path to cipher.conf (cipher runs in its folder)")
+    p.add_argument("--config", help="path to a file named exactly cipher.conf; cipher runs in its folder and reads it from there")
     p.add_argument("--stt-model", default="base.en",
                    help="faster-whisper model name (downloaded on first use) or a local model directory")
     p.add_argument("--text-mode", action="store_true", help="typed input, printed output; no audio libraries")
-    p.add_argument("--wake", action="store_true", help="push-to-talk: press Enter to speak (real audio mode)")
+    p.add_argument("--wake", action="store_true",
+                   help="push-to-talk: press Enter, then speak (real audio mode). Not a wake word")
     p.add_argument("--piper-model", help="path to a Piper .onnx voice (optional)")
     args = p.parse_args(argv)
     if args.piper_model:

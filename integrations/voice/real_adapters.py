@@ -57,7 +57,8 @@ class SileroVad:
         if len(frame) != FRAME * 2:
             return False
         pcm = self._np.frombuffer(frame, dtype=self._np.int16).astype(self._np.float32) / 32768.0
-        prob = float(self._model(self._torch.from_numpy(pcm), RATE))
+        with self._torch.no_grad():  # inference only; silences the requires_grad UserWarning
+            prob = float(self._model(self._torch.from_numpy(pcm), RATE))
         return prob >= (self._hi if raised else self._lo)
 
 
