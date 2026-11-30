@@ -76,7 +76,11 @@ public:
     // Max memory file size accepted by load(); larger files are rejected unread.
     static constexpr std::uintmax_t MAX_FILE_BYTES = 16u * 1024u * 1024u;
 
+    // Default cap on entries; set() of a new id and load() fail once it is reached (no eviction).
+    static constexpr std::size_t DEFAULT_MAX_ENTRIES = 10000;
+
     MemoryStore() = default;
+    void set_max_entries(std::size_t n) noexcept { max_entries_ = n; }
 
     // Inspection
     bool has(const std::string& id) const noexcept;
@@ -90,7 +94,8 @@ public:
     void clear() noexcept;
 
     // Sets an entry. If entry with `id` exists, updates content, category, and updated_at.
-    // If not, creates new entry. Validates id and fields.
+    // If not, creates new entry. Validates id and fields. A new id whose category and content equal an
+    // existing entry's is rejected as a duplicate; a new id past max entries is rejected.
     bool set(const MemoryEntry& entry, std::string* error_msg = nullptr);
     bool set(const std::string& id,
              const std::string& content,
@@ -121,6 +126,7 @@ public:
 
 private:
     int                      schema_version_ = CURRENT_SCHEMA_VERSION;
+    std::size_t              max_entries_ = DEFAULT_MAX_ENTRIES;
     std::vector<MemoryEntry> entries_;
 
     // Helper for finding entry index

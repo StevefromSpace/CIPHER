@@ -396,7 +396,7 @@ void test_search_caps_hits_and_snippet_length() {
     const std::string path = fresh_path("search_caps");
     cipher::MemoryStore seed;
     for (int i = 0; i < 30; ++i) {
-        seed.set("e" + std::to_string(i), "hit " + std::string(300, 'x'));
+        seed.set("e" + std::to_string(i), "hit " + std::to_string(i) + std::string(300, 'x'));
     }
     seed.save(path);
     auto session = open_session(path);

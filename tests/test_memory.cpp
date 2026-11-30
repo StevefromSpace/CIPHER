@@ -635,6 +635,36 @@ void test_oversized_file_rejected() {
     std::filesystem::remove(path);
 }
 
+void test_dedupe_and_entry_cap() {
+    cipher::MemoryStore store;
+    std::string err;
+    check(store.set("a", "same text", "fact"), "dedupe: first entry stored", "first set failed");
+    check(!store.set("b", "same text", "fact", &err) && !err.empty() && store.size() == 1,
+          "dedupe: same category+content under new id rejected", "duplicate stored or no error: " + err);
+    check(store.set("b", "same text", "pref") && store.size() == 2,
+          "dedupe: different category is not a duplicate", "category-distinct entry rejected");
+    const auto before = store.get("a")->updated_at;
+    check(store.set("a", "same text", "fact") && store.size() == 2 && store.get("a")->updated_at == before,
+          "dedupe: identical re-set of same id is a no-op", "re-set changed store");
+
+    cipher::MemoryStore capped;
+    capped.set_max_entries(2);
+    check(capped.set("x1", "one") && capped.set("x2", "two"), "cap: entries up to cap accepted", "set under cap failed");
+    err.clear();
+    check(!capped.set("x3", "three", "general", &err) && !err.empty() && capped.size() == 2,
+          "cap: new entry over cap rejected with error", "over-cap set accepted: " + err);
+    check(capped.set("x2", "two updated") && capped.get("x2")->content == "two updated",
+          "cap: update of existing entry allowed at cap", "update at cap rejected");
+    check(capped.remove("x1") && capped.set("x3", "three"), "cap: removal frees a slot", "slot not freed");
+
+    cipher::MemoryStore src;
+    src.set("l1", "a"); src.set("l2", "b");
+    cipher::MemoryStore small;
+    small.set_max_entries(1);
+    check(!small.load_from_string(src.serialize()).is_ok() && small.empty(),
+          "cap: load of over-cap file fails closed", "over-cap load accepted");
+}
+
 int main() {
     std::cout << "Running CIPHER Memory Subsystem Test Suite...\n\n";
 
@@ -653,6 +683,7 @@ int main() {
     test_existing_file_replacement_and_lock_failure();
     test_whitespace_category_and_entry_count_validation();
     test_oversized_file_rejected();
+    test_dedupe_and_entry_cap();
 #if !defined(_WIN32)
     test_inspection_failure_is_not_missing_file();
 #endif

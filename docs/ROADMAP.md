@@ -40,7 +40,7 @@ Execution order is an explicit project constraint: **v0.2 → v0.3 → v0.4 → 
 
 - The in-process llama.cpp backend is CPU-only, returns whole answers, uses the same text `TOOL_CALL` protocol as Ollama (no native tool calling) (no streaming); it is opt-in at build time. Provider adapters are not runtime-verified for live use.
 - `ContextBudget` `max_context_bytes` / `max_history_turns` are enforced by `ConversationHistory::build_prompt()` (S2) and wired into serve mode (S3); history is in-process only and applies to `--serve`, not to the REPL `ask` path.
-- Persistent memory is explicit and human-readable only; search is keyword-only (REPL `search <keyword>`, same matcher as `memory.search`, 20 hits max, entries denied for `recall` skipped); no semantic search or automatic extraction.
+- Persistent memory is explicit and human-readable only; search is keyword-only (REPL `search <keyword>`, same matcher as `memory.search`, 20 hits max, entries denied for `recall` skipped); no semantic search or automatic extraction; a new entry duplicating an existing category+content is rejected, and memory is capped at 10000 entries (rejects, never evicts).
 - Process-tree termination on POSIX is a best-effort `/proc` descendant scan (PR #65); there is no subreaper or cgroup (Issue #6).
 - Open-source license intentionally deferred per owner (ADR 23); no `LICENSE` file for now.
 

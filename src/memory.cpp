@@ -143,8 +143,22 @@ bool MemoryStore::set(const MemoryEntry& entry, std::string* error_msg) {
         // Update existing entry
         sanitized.created_at = (entry.created_at > 0) ? entry.created_at : entries_[*idx].created_at;
         sanitized.updated_at = (entry.updated_at > 0) ? entry.updated_at : now;
+        if (entries_[*idx].category == sanitized.category && entries_[*idx].content == sanitized.content) {
+            return true;  // identical re-set: keep timestamps
+        }
         entries_[*idx] = sanitized;
     } else {
+        // Fail closed: no eviction, so no entry is silently lost.
+        if (entries_.size() >= max_entries_) {
+            if (error_msg) *error_msg = "Memory is full (" + std::to_string(max_entries_) + " entries); forget one first.";
+            return false;
+        }
+        for (const auto& e : entries_) {
+            if (e.category == sanitized.category && e.content == sanitized.content) {
+                if (error_msg) *error_msg = "Duplicate of existing memory entry '" + e.id + "'.";
+                return false;
+            }
+        }
         // Create new entry
         if (sanitized.created_at <= 0) sanitized.created_at = now;
         if (sanitized.updated_at <= 0) sanitized.updated_at = sanitized.created_at;
@@ -443,6 +457,11 @@ MemoryResult MemoryStore::load_from_string(const std::string& text) {
         clear();
         result.ok = true;
         return result;
+    }
+
+    if (result.errors.empty() && temp_entries.size() > max_entries_) {
+        result.errors.push_back({0, "Memory file has " + std::to_string(temp_entries.size()) +
+                                 " entries, over the limit of " + std::to_string(max_entries_) + "."});
     }
 
     if (!result.errors.empty()) {
