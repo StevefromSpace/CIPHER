@@ -105,6 +105,9 @@ log_level = info
 # ---------------------------------------------------------------------------
 # ollama_port = 11434
 
+# ollama_model: model name sent to Ollama (default: qwen2.5:3b)
+# ollama_model = qwen2.5:3b
+
 # ---------------------------------------------------------------------------
 # llama_model_path
 #

@@ -15,6 +15,7 @@
 #include "cipher/orchestration/job_commands.hpp"
 #include "cipher/ollama_backend.hpp"
 #include "cipher/openclaw_backend.hpp"
+#include "cipher/serve_mode.hpp"
 #include "cipher/tool_commands.hpp"
 #include "cipher/tool_registry.hpp"
 
@@ -45,7 +46,7 @@
 
 static constexpr const char* CONFIG_FILE = "cipher.conf";
 
-int main() {
+int main(int argc, char** argv) {
     // -----------------------------------------------------------------------
     // 1. Load configuration.
     // -----------------------------------------------------------------------
@@ -124,6 +125,7 @@ int main() {
     } else if (cfg.ollama_port != 0) {
         cipher::OllamaConfig ollama_config;
         ollama_config.port = cfg.ollama_port;
+        ollama_config.model = cfg.ollama_model;
         backend = std::make_unique<cipher::OllamaBackend>(ollama_config);
     } else if (!cfg.llama.model_path.empty()) {
 #ifdef CIPHER_WITH_LLAMA
@@ -160,6 +162,11 @@ int main() {
         std::cerr << "model_tool_calls is set but no local backend is configured; model tool calls stay off.\n";
     }
     cipher::AskCommands ask(backend.get(), 120.0, tool_loop.get(), &memory);
+
+    // Serve mode: stdout carries only protocol lines (logs go to stderr), no banner, no REPL commands.
+    if (argc > 1 && std::string(argv[1]) == "--serve") {
+        return cipher::run_serve(backend.get(), std::cin, std::cout);
+    }
 
     // Orchestration jobs are opt-in: with no orchestration_dir the `job` commands fall through to the core.
     std::unique_ptr<cipher::JobCommands> jobs;

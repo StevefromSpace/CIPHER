@@ -95,6 +95,7 @@ endif()
 # ---------------------------------------------------------------------------
 add_library(cipher_assistant
     src/assistant_backend.cpp
+    src/conversation_history.cpp
 )
 target_include_directories(cipher_assistant PUBLIC include)
 
@@ -179,6 +180,7 @@ add_library(cipher_ollama
     src/ollama_backend.cpp
     src/ask_commands.cpp
     src/model_tool_loop.cpp
+    src/serve_mode.cpp
 )
 target_include_directories(cipher_ollama PUBLIC include)
 # Vendored single header (nlohmann/json 3.11.3, MIT); SYSTEM keeps its warnings out of /W4.
@@ -282,6 +284,10 @@ if(BUILD_TESTING)
     target_link_libraries(cipher_assistant_tests PRIVATE cipher_assistant)
     add_test(NAME cipher_assistant_tests COMMAND cipher_assistant_tests)
 
+    add_executable(cipher_conversation_history_tests tests/test_conversation_history.cpp)
+    target_link_libraries(cipher_conversation_history_tests PRIVATE cipher_assistant)
+    add_test(NAME cipher_conversation_history_tests COMMAND cipher_conversation_history_tests)
+
     # v0.4 no-model verification: core, memory and provider layer with no provider.
     add_executable(cipher_no_model_tests tests/test_no_model_runtime.cpp)
     target_link_libraries(cipher_no_model_tests PRIVATE cipher_core cipher_memory_commands cipher_assistant)
@@ -313,6 +319,16 @@ if(BUILD_TESTING)
     add_executable(cipher_ask_commands_tests tests/test_ask_commands.cpp)
     target_link_libraries(cipher_ask_commands_tests PRIVATE cipher_ollama)
     add_test(NAME cipher_ask_commands_tests COMMAND cipher_ask_commands_tests)
+
+    add_executable(cipher_serve_mode_tests tests/test_serve_mode.cpp)
+    target_link_libraries(cipher_serve_mode_tests PRIVATE cipher_ollama)
+    target_include_directories(cipher_serve_mode_tests SYSTEM PRIVATE third_party)
+    add_test(NAME cipher_serve_mode_tests COMMAND cipher_serve_mode_tests)
+
+    # Real binary: --serve prints only protocol lines; the REPL is unchanged without it.
+    add_test(NAME cipher_serve_repl_regression
+             COMMAND ${CMAKE_COMMAND} -DCIPHER_EXE=$<TARGET_FILE:cipher> -DWORK_DIR=${CMAKE_BINARY_DIR}/serve_regression
+                     -P ${CMAKE_SOURCE_DIR}/tests/serve_repl_regression.cmake)
 
     add_executable(cipher_model_tool_loop_tests tests/test_model_tool_loop.cpp)
     target_link_libraries(cipher_model_tool_loop_tests PRIVATE cipher_ollama)

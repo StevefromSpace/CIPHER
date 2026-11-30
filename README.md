@@ -91,6 +91,8 @@ Run the program from the build directory:
 %LOCALAPPDATA%\cipher-build-ninja\cipher.exe
 ```
 
+For a voice app, `cipher --serve` runs a JSON-lines loop on stdin/stdout instead of the REPL: send `{"id":"1","text":"hi"}`, get `{"id":"1","text":"...","status":"ok"}` (statuses: `ok`, `bad_request`, `too_long`, `backend_unavailable`).
+
 See `docs/DEVELOPMENT.md` for the full development workflow.
 
 ### Linux / macOS

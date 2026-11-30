@@ -221,6 +221,14 @@ static void test_orchestration_agent_local_needs_a_backend() {
           "orchestration_agent: unknown value rejected", "accepted");
 }
 
+static void test_ollama_model_default_parses_and_rejects_empty() {
+    check(cipher::ConfigParser::defaults().ollama_model == "qwen2.5:3b", "ollama_model default", "Expected qwen2.5:3b");
+    const cipher::ConfigResult r = cipher::ConfigParser::load_from_string("ollama_model = llama3.2:1b\n");
+    check(r.ok() && r.config.ollama_model == "llama3.2:1b", "ollama_model: value is stored", "Expected llama3.2:1b");
+    const cipher::ConfigResult empty = cipher::ConfigParser::load_from_string("ollama_model =\n");
+    check(!empty.ok() && empty.errors[0].line == 1, "ollama_model: empty value rejected", "Expected line 1 error");
+}
+
 static void test_ollama_port_rejects_invalid_values() {
     const char* bad[] = {"ollama_port = 0\n", "ollama_port = 65536\n", "ollama_port = +80\n",
                          "ollama_port = 80x\n", "ollama_port = abc\n", "ollama_port =\n"};
@@ -539,6 +547,7 @@ int main() {
     test_ollama_port_defaults_to_disabled_and_parses_valid_ports();
     test_orchestration_agent_local_needs_a_backend();
     test_ollama_port_rejects_invalid_values();
+    test_ollama_model_default_parses_and_rejects_empty();
     test_llama_model_path_parses_and_excludes_ollama_port();
     test_llama_settings_default_to_previous_fixed_values();
     test_llama_settings_parse_valid_values();
