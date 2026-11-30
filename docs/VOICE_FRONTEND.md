@@ -57,3 +57,7 @@ as typed input. A tool confirmation (`yes`) is not handled by voice.
 `integrations/voice/tests/`: chunker, echo guard, state machine, barge-in
 cancel, and the link against a fake `cipher --serve` subprocess
 (`tests/fake_serve.py`).
+
+## Verified end to end (text mode, 2026-11-30)
+
+Real `cipher --serve` (profile `assistant`, `serve_warmup=true`, Ollama `qwen2.5:3b`, main at 2b74f21) driven by `python -m integrations.voice --text-mode`: two turns ("Hi, who are you?", "What is a mutex in one sentence?") went IDLE -> LISTENING -> THINKING -> SPEAKING and returned plain one-sentence replies. Not verified: real microphone/VAD/STT/TTS, barge-in against a real model, echo. Known quirk: if stdin hits EOF while a reply is pending (piped input), the reply is lost; feed input interactively.
