@@ -104,6 +104,24 @@ ctest --test-dir build --output-on-failure
 ./build/cipher
 ```
 
+## Voice assistant quickstart
+
+1. Build the executable: `powershell -ExecutionPolicy Bypass -File scriptserify.ps1` (produces `cipher.exe` in the build directory).
+2. Write a `cipher.conf` (see `cipher.conf.example`) with at least:
+   ```
+   ollama_port=11434
+   ollama_model=<your model>
+   serve_profile=assistant
+   serve_warmup=true
+   ```
+3. Run the voice front end (push-to-talk, press Enter to speak):
+   ```powershell
+   python -m integrations.voice --cipher <path\to\cipher.exe> --config <path\to\cipher.conf> --wake
+   ```
+4. Use headphones, otherwise the microphone hears the spoken reply. If STT or TTS fails, the adapter's last error is printed once on exit.
+
+The real microphone path has not been tested on hardware; `--text-mode` runs without audio libraries. Setup details: `docs/VOICE_SETUP.md`. Design: `docs/VOICE_FRONTEND.md`.
+
 ## Project structure
 
 ```text

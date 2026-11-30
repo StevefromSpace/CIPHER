@@ -7,7 +7,7 @@ from unittest import mock
 
 from integrations.voice import CipherLink
 from integrations.voice import core, link
-from integrations.voice.__main__ import main
+from integrations.voice.__main__ import main, report_adapter_errors
 from integrations.voice import real_adapters
 
 
@@ -99,3 +99,18 @@ class DescribeTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ReportAdapterErrorsTest(unittest.TestCase):
+    def test_prints_only_adapters_with_errors(self):
+        out = []
+        bad = types.SimpleNamespace(last_error=lambda: "OSError: boom")
+        good = types.SimpleNamespace(last_error=lambda: None)
+        report_adapter_errors(bad, good, write=out.append)
+        self.assertEqual(len(out), 1)
+        self.assertIn("STT last error: OSError: boom", out[0])
+
+    def test_silent_when_adapters_lack_last_error(self):
+        out = []
+        report_adapter_errors(object(), object(), write=out.append)
+        self.assertEqual(out, [])

@@ -5,6 +5,7 @@ import os
 import sys
 
 from .core import State, VoiceLoop
+from .doctor import check_adapter_errors
 from .link import CipherLink, LinkDead, conf_cwd
 from .text_adapters import AlwaysTrigger, PrintTts, TextMic, TextStt, TextVad
 
@@ -41,6 +42,13 @@ def _existing_file_path(p: argparse.ArgumentParser, flag: str, value: str) -> st
     if not os.path.isfile(value):
         p.error(f"{flag} file not found: {value}")
     return os.path.abspath(value)
+
+
+def report_adapter_errors(stt, tts, write=print) -> None:
+    """Print each STT/TTS adapter's last_error() once, only when it has one."""
+    for passed, line in check_adapter_errors({"STT": stt, "TTS": tts}):
+        if not passed:
+            write(f"[voice] {line}")
 
 
 def main(argv=None) -> int:
@@ -83,6 +91,7 @@ def main(argv=None) -> int:
         pass
     finally:
         link.close()
+        report_adapter_errors(stt, tts, write=lambda m: print(m, file=sys.stderr))
     return 0
 
 
