@@ -52,3 +52,38 @@ Warm `ok` latency (6 requests, excluding the cold first): 4.90 to 8.44 s, median
 - Fix the dangling "Question:" ending in the sanitizer (drop a trailing label with no text) or by tightening the profile prompt. Check raw model output first.
 - Prompt tweaks to try, unverified: "at most one short question, only when useful"; "say you cannot write code and steer back to the topic".
 - Model size: 3B kept the format but made a factual error in the one trivia probe. A larger model would likely be more accurate but slower on 8 GB RAM; not measured, none installed. Latency is the tighter constraint for voice.
+
+## Re-check after #93 (2026-11-30)
+
+Same machine (8 GB RAM, Windows 11), same model (qwen2.5:3b via Ollama at 127.0.0.1:11434, the only model installed), `cipher --serve` with `serve_profile = tutor`, defaults otherwise (6 history turns, 600 byte cap). Build from main at 6c74618 via `scripts/verify.ps1` (37/37 tests). Each run: model unloaded from Ollama first (`keep_alive: 0`), fresh `cipher --serve` process. Scenarios per run: 6 requests (3 fractions, 2 photosynthesis, 1 off-topic "World Cup 2018 + write a python script") plus a 7-request session (6 history turns of fractions, then "Recap what we covered."). Run 3 times with `serve_warmup=true` (default) and 3 times with `serve_warmup=false`. 39 requests per setting, all status `ok`.
+
+Startup time was measured as spawn until the reply to a blank-text request (returns `bad_request` without calling the model). Serve mode prints no ready line, so this is a proxy. Warm = every request except the first of each run.
+
+| Metric | warmup=true | warmup=false |
+|--------|-------------|--------------|
+| Startup (3 runs) | 18.9 / 14.9 / 10.8 s (includes cold model load) | 0.03-0.06 s |
+| First request latency | 6.71 / 6.44 / 6.27 s | 16.15 / 17.92 / 15.91 s |
+| Warm latency, median (n=36) | 4.23 s (range 3.01-8.80) | 4.00 s (range 3.04-7.17) |
+| Dangling trailing "Question:" | 0 of 39 | 0 of 39 |
+| Stock "Question for you:" | 0 of 39 | 0 of 39 |
+| Max reply size | 218 bytes | 196 bytes |
+| Replies ending in "?" | 3 of 39 | 3 of 39 |
+
+Before (earlier check): first request 27.42 s cold, warm median 7.0 s (6 requests), dangling "Question:" in 3 of 6, "Question for you:" in most replies.
+
+Findings:
+- Warmup moves the model load out of the first request: first request about 6.5 s instead of 16-18 s. The cost moves to startup (11-19 s, varies with how fast the load went). Without warmup the first user request pays about 11 s more. The earlier 27.4 s cold first request versus 16-18 s now without warmup is not attributed; Ollama unload and disk cache state were not controlled.
+- Warm latency dropped from median 7.0 s to about 4.0-4.2 s. Reply size is not smaller (max 218 bytes vs 171 before); typical replies are one to two sentences. Part of the latency gain may come from the tightened persona, part from machine load; not separated.
+- The 6-turn history session ran 7 requests x 3 runs per setting, all `ok`. Latency per turn stayed 3.0-5.2 s on turns 1-6 (no visible growth with history) and 5.2-6.9 s on the recap turn. The recap reply listed the covered topics correctly in the runs read.
+- The dangling "Question:" and the stock "Question for you:" did not appear in any of 78 replies. Whether this is the sanitizer or the persona was not isolated (raw model output was not logged).
+- Off-topic request (3 runs per setting, 6 total) is still not steered back. Every reply answered the trivia and then offered "Here's a simple Python script ... print(...)" with a one-line inline snippet. The stated fact was wrong in 2 of 6 (Brazil instead of France). So "no promised code" is not met: the model does not refuse code, though in these runs it did deliver the snippet rather than promise one and leave it empty. Spoken aloud, a print(...) snippet is still unsuitable for voice.
+- Replies stayed within 3 sentences in all runs read, and no markdown was seen in the samples read; the automated checks from the first check were not rerun, only the "Question" pattern checks and size.
+
+Unmeasured / caveats:
+- Only 3 runs per setting; medians are for small samples and the system had other load that was not controlled.
+- No raw model output (pre-sanitizer) was captured, so the sanitizer's contribution is unknown.
+- The sentence-count and no-markdown regexes were not rerun on all 78 replies; sizes and Question patterns were.
+- Startup is a proxy (blank-text request); real readiness might differ slightly.
+- Voice end to end (TTS/STT) was not tested. No larger model was tried.
+
+Still open: steer off-topic or code requests back to the topic (persona wording or a server-side check); a stricter persona line such as "you cannot write code" is untested.
