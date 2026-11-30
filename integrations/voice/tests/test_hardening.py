@@ -1,0 +1,101 @@
+import contextlib
+import io
+import queue
+import types
+import unittest
+from unittest import mock
+
+from integrations.voice import CipherLink
+from integrations.voice import core, link
+from integrations.voice.__main__ import main
+from integrations.voice import real_adapters
+
+
+class FakeProc:
+    def __init__(self, lines):
+        self.stdout = list(lines)
+
+
+class PumpBoundTest(unittest.TestCase):
+    def test_pump_keeps_newest_lines_when_reader_outruns_consumer(self):
+        # Arrange
+        lines = queue.Queue(maxsize=link.MAX_PENDING_LINES)
+        proc = FakeProc(f"{i}\n" for i in range(300))
+        # Act
+        CipherLink._pump(proc, lines)
+        drained = []
+        while not lines.empty():
+            drained.append(lines.get_nowait())
+        # Assert
+        self.assertEqual(len(drained), link.MAX_PENDING_LINES)
+        self.assertIs(drained[-1], link._EOF)
+        self.assertEqual(drained[0], "45\n")
+
+
+class AbandonedSetTest(unittest.TestCase):
+    def _link(self):
+        cl = CipherLink(["cipher"])
+        cl._write = lambda obj: None
+        return cl
+
+    def test_reply_for_cancelled_id_is_dropped_and_forgotten(self):
+        # Arrange
+        cl = self._link()
+        cl.cancel("s", "r1")
+        cl._lines.put('{"id": "r1", "text": "late"}\n')
+        cl._lines.put('{"id": "r2", "text": "ok"}\n')
+        # Act
+        reply = cl.poll(0)
+        # Assert
+        self.assertEqual(reply["id"], "r2")
+        self.assertNotIn("r1", cl._abandoned)
+
+    def test_abandoned_set_is_size_capped_oldest_first(self):
+        cl = self._link()
+        for i in range(link.MAX_ABANDONED + 44):
+            cl.cancel("s", f"id{i}")
+        self.assertEqual(len(cl._abandoned), link.MAX_ABANDONED)
+        self.assertNotIn("id0", cl._abandoned)
+        self.assertIn(f"id{link.MAX_ABANDONED + 43}", cl._abandoned)
+
+
+class MainValidationTest(unittest.TestCase):
+    def _exit_code(self, argv):
+        with contextlib.redirect_stderr(io.StringIO()) as err:
+            with self.assertRaises(SystemExit) as ctx:
+                main(argv)
+        return ctx.exception.code, err.getvalue()
+
+    def test_piper_model_starting_with_dash_is_rejected(self):
+        code, err = self._exit_code(["--cipher", "x", "--piper-model", "-evil"])
+        self.assertEqual(code, 2)
+        self.assertIn("--piper-model", err)
+
+    def test_missing_config_file_is_rejected(self):
+        code, err = self._exit_code(["--cipher", "x", "--config", "no/such/cipher.conf"])
+        self.assertEqual(code, 2)
+        self.assertIn("file not found", err)
+
+
+class SttModelTest(unittest.TestCase):
+    def test_model_name_is_announced_on_stderr_before_load(self):
+        loaded = []
+        fake_fw = types.SimpleNamespace(WhisperModel=lambda *a, **k: loaded.append(a) or object())
+        fake_np = object()
+        with mock.patch.object(real_adapters, "_need",
+                               side_effect=lambda mod, pip: fake_np if mod == "numpy" else fake_fw):
+            with contextlib.redirect_stderr(io.StringIO()) as err:
+                real_adapters.FasterWhisperStt("tiny.en")
+        self.assertEqual(err.getvalue().strip(),
+                         "[voice] loading STT model tiny.en (first use may download it from the internet)")
+        self.assertEqual(loaded, [("tiny.en",)])
+
+
+class DescribeTest(unittest.TestCase):
+    def test_describe_prefixes_type_and_truncates_message(self):
+        text = core._describe(ValueError("x" * 500))
+        self.assertEqual(text, "ValueError: " + "x" * 120)
+
+
+if __name__ == "__main__":
+    unittest.main()

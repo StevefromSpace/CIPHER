@@ -62,8 +62,10 @@ class SileroVad:
 
 class FasterWhisperStt:
     def __init__(self, model: str = "base.en"):
+        """`model` is a faster-whisper model name (downloaded on first use) or a local model directory."""
         self._np = _need("numpy", "numpy")
         fw = _need("faster_whisper", "faster-whisper")
+        print(f"[voice] loading STT model {model} (first use may download it from the internet)", file=sys.stderr)
         self._model = fw.WhisperModel(model, device="cpu", compute_type="int8")
 
     def transcribe(self, frames: List[bytes]) -> str:

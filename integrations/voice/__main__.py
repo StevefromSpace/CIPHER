@@ -1,6 +1,7 @@
 """python -m integrations.voice --cipher <exe> [--config <cipher.conf>] [--text-mode] [--wake]"""
 
 import argparse
+import os
 import sys
 
 from .core import State, VoiceLoop
@@ -11,7 +12,7 @@ from .text_adapters import AlwaysTrigger, PrintTts, TextMic, TextStt, TextVad
 def build_real(args):
     """Returns (mic, vad, stt, tts, trigger); raises AdapterUnavailable if mic/VAD/STT can't be built."""
     from . import real_adapters as ra
-    mic, vad, stt = ra.SoundDeviceMic(), ra.SileroVad(), ra.FasterWhisperStt()
+    mic, vad, stt = ra.SoundDeviceMic(), ra.SileroVad(), ra.FasterWhisperStt(args.stt_model)
     tts = None
     for make in ((lambda: ra.PiperTts(args.piper_model)) if args.piper_model else None, ra.SapiTts):
         if make is None:
@@ -28,14 +29,29 @@ def build_real(args):
     return mic, vad, stt, tts, trigger
 
 
+def _existing_file_path(p: argparse.ArgumentParser, flag: str, value: str) -> str:
+    """Reject values that look like flags or do not name an existing file; return an absolute path."""
+    if value.startswith("-"):
+        p.error(f"{flag} value {value!r} looks like an option, not a file path")
+    if not os.path.isfile(value):
+        p.error(f"{flag} file not found: {value}")
+    return os.path.abspath(value)
+
+
 def main(argv=None) -> int:
     p = argparse.ArgumentParser(prog="python -m integrations.voice")
     p.add_argument("--cipher", required=True, help="path to the cipher executable")
     p.add_argument("--config", help="path to cipher.conf (cipher runs in its folder)")
+    p.add_argument("--stt-model", default="base.en",
+                   help="faster-whisper model name (downloaded on first use) or a local model directory")
     p.add_argument("--text-mode", action="store_true", help="typed input, printed output; no audio libraries")
     p.add_argument("--wake", action="store_true", help="push-to-talk: press Enter to speak (real audio mode)")
     p.add_argument("--piper-model", help="path to a Piper .onnx voice (optional)")
     args = p.parse_args(argv)
+    if args.piper_model:
+        args.piper_model = _existing_file_path(p, "--piper-model", args.piper_model)
+    if args.config:
+        args.config = _existing_file_path(p, "--config", args.config)
 
     parts = None
     if not args.text_mode:
