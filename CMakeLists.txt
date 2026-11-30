@@ -181,6 +181,7 @@ add_library(cipher_ollama
     src/ask_commands.cpp
     src/model_tool_loop.cpp
     src/serve_mode.cpp
+    src/tutor.cpp
 )
 target_include_directories(cipher_ollama PUBLIC include)
 # Vendored single header (nlohmann/json 3.11.3, MIT); SYSTEM keeps its warnings out of /W4.
@@ -324,6 +325,11 @@ if(BUILD_TESTING)
     target_link_libraries(cipher_serve_mode_tests PRIVATE cipher_ollama)
     target_include_directories(cipher_serve_mode_tests SYSTEM PRIVATE third_party)
     add_test(NAME cipher_serve_mode_tests COMMAND cipher_serve_mode_tests)
+
+    add_executable(cipher_tutor_tests tests/test_tutor.cpp)
+    target_link_libraries(cipher_tutor_tests PRIVATE cipher_ollama)
+    target_include_directories(cipher_tutor_tests SYSTEM PRIVATE third_party)
+    add_test(NAME cipher_tutor_tests COMMAND cipher_tutor_tests WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
 
     # Real binary: --serve prints only protocol lines; the REPL is unchanged without it.
     add_test(NAME cipher_serve_repl_regression

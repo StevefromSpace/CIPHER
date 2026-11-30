@@ -4,6 +4,9 @@
 #include <cctype>
 #include <cmath>
 #include <cstdint>
+#include "cipher/tutor.hpp"
+
+#include <exception>
 #include <filesystem>
 #include <fstream>
 #include <limits>
@@ -201,6 +204,31 @@ ConfigResult parse_lines(std::istream& stream) {
                 result.config.ollama_model = value;
             }
 
+        } else if (key == "serve_profile") {
+            if (find_serve_profile(value) == nullptr) {
+                result.errors.push_back({line_number, "Invalid serve_profile '" + value + "'. Use tutor."});
+            } else {
+                result.config.serve_profile = value;
+            }
+        } else if (key == "tutor_max_turns" || key == "tutor_max_reply_bytes") {
+            const bool turns = key == "tutor_max_turns";
+            const int lo = turns ? 1 : 50;
+            const int hi = turns ? 20 : 4000;
+            int n = 0;
+            try {
+                std::size_t used = 0;
+                n = std::stoi(value, &used);
+                if (used != value.size()) n = 0;
+            } catch (const std::exception&) {
+                n = 0;
+            }
+            if (n < lo || n > hi) {
+                result.errors.push_back({line_number, "Invalid " + key + " '" + value + "'. Use a number from " +
+                                                          std::to_string(lo) + " to " + std::to_string(hi) + "."});
+            } else {
+                (turns ? result.config.tutor_max_turns : result.config.tutor_max_reply_bytes) = n;
+            }
+
         } else if (key == "ollama_port") {
             int port = 0;
             if (!parse_port(value, port)) {
@@ -329,6 +357,8 @@ Config ConfigParser::defaults() noexcept {
     cfg.ollama_model = "qwen2.5:3b";
     cfg.tutor_timeout_seconds = 30.0;
     cfg.model_tool_calls = false;
+    cfg.tutor_max_turns = 6;
+    cfg.tutor_max_reply_bytes = 600;
     return cfg;
 }
 

@@ -1,0 +1,44 @@
+#ifndef CIPHER_TUTOR_HPP
+#define CIPHER_TUTOR_HPP
+
+#include <cstddef>
+#include <string>
+
+namespace cipher {
+
+// A named serve profile: a fixed, spoken-style system prompt. Add new profiles to this table.
+struct ServeProfile {
+    const char* name;
+    const char* system_prompt;
+};
+
+inline const ServeProfile* find_serve_profile(const std::string& name) {
+    static const ServeProfile kProfiles[] = {
+        {"tutor",
+         "You are a friendly voice tutor. Your reply is read aloud, so speak plain English. "
+         "Use at most 3 short sentences. Never use markdown, lists, code blocks, links or symbols. "
+         "End with one short question that checks the learner understood. "
+         "Match your wording to the learner's level."},
+    };
+    for (const ServeProfile& p : kProfiles) {
+        if (name == p.name) return &p;
+    }
+    return nullptr;
+}
+
+// Profile prompt plus optional context. `topic` and `level` are optional; empty means unset.
+// An unknown profile falls back to "tutor".
+std::string tutor_system_prompt(const std::string& topic, const std::string& level,
+                                const std::string& profile = "tutor");
+
+// Turns a model reply into text a TTS engine can speak: drops code fences, URLs and markdown
+// symbols, joins lines, and cuts to at most max_bytes at a sentence boundary (word boundary when
+// no sentence end fits). Never splits a UTF-8 character.
+std::string sanitize_tutor_reply(const std::string& reply, std::size_t max_bytes);
+
+// True for beginner, intermediate or advanced.
+bool is_tutor_level(const std::string& level);
+
+} // namespace cipher
+
+#endif // CIPHER_TUTOR_HPP

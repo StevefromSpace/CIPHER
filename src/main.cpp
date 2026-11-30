@@ -165,7 +165,12 @@ int main(int argc, char** argv) {
 
     // Serve mode: stdout carries only protocol lines (logs go to stderr), no banner, no REPL commands.
     if (argc > 1 && std::string(argv[1]) == "--serve") {
-        return cipher::run_serve(backend.get(), std::cin, std::cout, cfg.tutor_timeout_seconds);
+        cipher::ServeOptions serve_options;
+        serve_options.profile = cfg.serve_profile;
+        serve_options.max_turns = static_cast<std::size_t>(cfg.tutor_max_turns);
+        serve_options.max_reply_bytes = static_cast<std::size_t>(cfg.tutor_max_reply_bytes);
+        serve_options.memory = &memory;
+        return cipher::run_serve(backend.get(), std::cin, std::cout, cfg.tutor_timeout_seconds, serve_options);
     }
 
     // Orchestration jobs are opt-in: with no orchestration_dir the `job` commands fall through to the core.

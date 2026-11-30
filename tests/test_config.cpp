@@ -172,6 +172,24 @@ static void test_memory_deny_collects_patterns() {
           "memory_deny: empty pattern is rejected", "Expected an error for an empty pattern");
 }
 
+static void test_tutor_limits() {
+    const cipher::Config d = cipher::ConfigParser::defaults();
+    check(d.tutor_max_turns == 6 && d.tutor_max_reply_bytes == 600, "tutor limits: defaults 6 and 600", "bad defaults");
+    const cipher::ConfigResult ok =
+        cipher::ConfigParser::load_from_string("tutor_max_turns = 3\ntutor_max_reply_bytes = 200\n");
+    check(ok.ok() && ok.config.tutor_max_turns == 3 && ok.config.tutor_max_reply_bytes == 200,
+          "tutor limits: valid values stored", "values not stored");
+    check(d.serve_profile == "tutor" && cipher::ConfigParser::load_from_string("serve_profile = tutor\n").ok() &&
+              !cipher::ConfigParser::load_from_string("serve_profile = pirate\n").ok(),
+          "serve_profile: default tutor, unknown rejected", "profile validation wrong");
+    for (const char* bad : {"tutor_max_turns = 0\n", "tutor_max_turns = 21\n", "tutor_max_turns = x\n",
+                            "tutor_max_reply_bytes = 49\n", "tutor_max_reply_bytes = 4001\n",
+                            "tutor_max_reply_bytes = 5 0\n"}) {
+        const cipher::ConfigResult r = cipher::ConfigParser::load_from_string(bad);
+        check(!r.ok(), std::string("tutor limits: rejects ") + bad, "expected an error");
+    }
+}
+
 static void test_memory_file_defaults_to_disabled() {
     check(cipher::ConfigParser::defaults().memory_file.empty(),
           "memory_file default: memory is disabled",
@@ -567,6 +585,7 @@ int main() {
     test_llama_settings_parse_valid_values();
     test_llama_settings_reject_invalid_values();
     test_model_tool_calls_defaults_off_and_parses_bool();
+    test_tutor_limits();
     test_load_from_string_unknown_key();
     test_load_from_string_invalid_log_level();
     test_load_from_string_no_equals();
