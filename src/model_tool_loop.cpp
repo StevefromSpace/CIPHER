@@ -11,6 +11,7 @@ namespace cipher {
 
 namespace {
 
+constexpr int kNoProgressResults = 3;
 constexpr char kToolRequestMarker[] = "TOOL_CALL:";
 constexpr char kToolRequestPrefix[] = "TOOL_CALL: ";
 
@@ -218,6 +219,9 @@ std::string ModelToolLoop::run(const std::string& question) {
     std::vector<std::string> listed_files;
     std::vector<std::string> truncated_folders;
     std::set<std::string> read_files;
+    std::vector<std::string> requested;  // every well-formed request in order, repeats included
+    std::string last_output;
+    int same_output_streak = 0;
     int failures = 0;
     int unverified_answers = 0;
     for (int round = 1; round <= kMaxModelRounds; ++round) {
@@ -262,8 +266,16 @@ std::string ModelToolLoop::run(const std::string& question) {
         }
         if (round == kMaxModelRounds) return round_limit_answer(ran);
 
-        // The same call twice adds nothing: no second confirmation, no second run.
+        // Ping-pong: A,B,A,B adds nothing new, so the turn ends before the round cap.
         const std::string call_key = tool_id + " " + argument;
+        requested.push_back(call_key);
+        const std::size_t n = requested.size();
+        if (n >= 4 && requested[n - 1] == requested[n - 3] && requested[n - 2] == requested[n - 4] &&
+            requested[n - 1] != requested[n - 2]) {
+            return stop_with_ran("The model is alternating between the same tool calls.", ran);
+        }
+
+        // The same call twice adds nothing: no second confirmation, no second run.
         if (seen_calls.count(call_key) != 0) {
             results.push_back("Note: '" + call_key + "' was already run and its result is above. Use it or answer.");
             continue;
@@ -310,6 +322,12 @@ std::string ModelToolLoop::run(const std::string& question) {
         if (tool_id == "filesystem.list") add_listed_files(argument, result.output, listed_files, truncated_folders);
         if (tool_id == "filesystem.read") read_files.insert(argument);
         ran.push_back(argument.empty() ? tool_id : tool_id + " " + argument);
+        // No progress: different calls keep returning the same output.
+        same_output_streak = (result.output == last_output) ? same_output_streak + 1 : 1;
+        last_output = result.output;
+        if (same_output_streak >= kNoProgressResults) {
+            return stop_with_ran("The tool calls are making no progress: the same result came back repeatedly.", ran);
+        }
         // An empty result is a successful run but not evidence of anything; say so.
         results.push_back(result.output.empty()
                               ? "Tool result for " + tool_id + ": (empty output; this confirms nothing)"

@@ -752,6 +752,42 @@ void test_owner_refusal_after_success_names_the_ran_call() {
           "early exit: an owner refusal after a run names the call that ran", "text was: " + text);
 }
 
+void test_ping_pong_calls_end_the_turn() {
+    Harness h;
+    h.backend.replies = {"TOOL_CALL: time.now", "TOOL_CALL: system.info", "TOOL_CALL: time.now", "TOOL_CALL: system.info"};
+    cipher::register_builtin_tools(h.registry);
+    cipher::ModelToolLoop loop = h.make_loop(cipher::model_offered_tool_ids());
+
+    const std::string text = loop.run("q");
+    check(contains(text, "alternating") && contains(text, "time.now; system.info"),
+          "ping-pong: A,B,A,B ends the turn and names the calls that ran", "text was: " + text);
+    check(h.backend.prompts.size() == 4 && h.confirmations == 2,
+          "ping-pong: stops on the fourth request, nothing re-run",
+          "submits " + std::to_string(h.backend.prompts.size()) + ", confirmations " + std::to_string(h.confirmations));
+}
+
+void test_same_result_repeatedly_ends_the_turn() {
+    Harness h;
+    h.backend.replies = {"TOOL_CALL: test.a", "TOOL_CALL: test.b", "TOOL_CALL: test.c", "never reached"};
+    cipher::register_builtin_tools(h.registry);
+    for (const char* id : {"test.a", "test.b", "test.c"}) {
+        cipher::ToolDefinition tool;
+        tool.id = id;
+        tool.description = "test-only tool";
+        tool.category = "test";
+        tool.default_tier = cipher::RiskTier::Safe;
+        tool.handler = [](const std::string&) { return std::string("same"); };
+        h.registry.register_tool(tool);
+    }
+    cipher::ModelToolLoop loop = h.make_loop({"test.a", "test.b", "test.c"});
+
+    const std::string text = loop.run("q");
+    check(contains(text, "no progress") && contains(text, "test.a; test.b; test.c"),
+          "no progress: three identical results end the turn", "text was: " + text);
+    check(h.backend.prompts.size() == 3, "no progress: no further submit",
+          "submits were " + std::to_string(h.backend.prompts.size()));
+}
+
 int main() {
     test_v1_memory_share_deny_hides_entries();
     test_v1_read_in_subfolder_verifies_listed_file();
@@ -799,6 +835,8 @@ int main() {
     test_malformed_after_success_names_the_ran_call();
     test_policy_block_after_success_names_the_ran_call();
     test_owner_refusal_after_success_names_the_ran_call();
+    test_ping_pong_calls_end_the_turn();
+    test_same_result_repeatedly_ends_the_turn();
 
     std::cout << "\n" << g_passes << " passed, " << g_failures << " failed\n";
     return g_failures == 0 ? 0 : 1;
