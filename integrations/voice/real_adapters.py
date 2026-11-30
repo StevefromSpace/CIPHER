@@ -1,0 +1,161 @@
+"""OPTIONAL real audio adapters. NOT installed by CIPHER; every third-party import is lazy.
+
+UNTESTED PROTOTYPE CODE: these need audio hardware / models and are not exercised in CI.
+Each constructor raises AdapterUnavailable with a clear message if its dependency is missing.
+"""
+
+import subprocess
+import sys
+import threading
+from typing import List, Optional
+
+RATE = 16000
+FRAME = 512  # samples per frame (32 ms), the size silero-vad expects at 16 kHz
+
+
+class AdapterUnavailable(Exception):
+    pass
+
+
+def _need(module: str, pip_name: str):
+    try:
+        return __import__(module)
+    except ImportError as exc:
+        raise AdapterUnavailable(f"{pip_name} is not installed (optional: pip install {pip_name})") from exc
+
+
+class SoundDeviceMic:
+    def __init__(self):
+        import queue
+        sd = _need("sounddevice", "sounddevice")
+        self._q: "queue.Queue" = queue.Queue()
+        try:
+            self._stream = sd.RawInputStream(samplerate=RATE, blocksize=FRAME, channels=1, dtype="int16",
+                                             callback=lambda data, *_: self._q.put(bytes(data)))
+            self._stream.start()
+        except Exception as exc:  # no input device, permission denied, ...
+            raise AdapterUnavailable(f"microphone unavailable: {exc}") from exc
+        self._empty = queue.Empty
+
+    def read_frame(self, timeout: float) -> bytes:
+        try:
+            return self._q.get(timeout=timeout)
+        except self._empty:
+            return b""
+
+
+class SileroVad:
+    def __init__(self, threshold: float = 0.5, raised_threshold: float = 0.85):
+        self._np = _need("numpy", "numpy")
+        self._torch = _need("torch", "torch")
+        silero = _need("silero_vad", "silero-vad")
+        self._model = silero.load_silero_vad()
+        self._lo, self._hi = threshold, raised_threshold
+
+    def is_speech(self, frame: bytes, raised: bool = False) -> bool:
+        if len(frame) != FRAME * 2:
+            return False
+        pcm = self._np.frombuffer(frame, dtype=self._np.int16).astype(self._np.float32) / 32768.0
+        prob = float(self._model(self._torch.from_numpy(pcm), RATE))
+        return prob >= (self._hi if raised else self._lo)
+
+
+class FasterWhisperStt:
+    def __init__(self, model: str = "base.en"):
+        self._np = _need("numpy", "numpy")
+        fw = _need("faster_whisper", "faster-whisper")
+        self._model = fw.WhisperModel(model, device="cpu", compute_type="int8")
+
+    def transcribe(self, frames: List[bytes]) -> str:
+        pcm = self._np.frombuffer(b"".join(frames), dtype=self._np.int16).astype(self._np.float32) / 32768.0
+        segments, _ = self._model.transcribe(pcm, language="en")
+        return " ".join(s.text.strip() for s in segments)
+
+
+class SapiTts:
+    """Windows System.Speech via PowerShell: zero install. Text goes over stdin, never into the command line."""
+
+    _SCRIPT = ("Add-Type -AssemblyName System.Speech; "
+               "$s = New-Object System.Speech.Synthesis.SpeechSynthesizer; "
+               "$s.Speak([Console]::In.ReadToEnd())")
+
+    def __init__(self):
+        if sys.platform != "win32":
+            raise AdapterUnavailable("SAPI TTS is Windows-only")
+        self._proc: Optional[subprocess.Popen] = None
+
+    def speak(self, sentence: str) -> None:
+        try:
+            self._proc = subprocess.Popen(
+                ["powershell", "-NoProfile", "-NonInteractive", "-Command", self._SCRIPT],
+                stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, text=True)
+            self._proc.stdin.write(sentence)
+            self._proc.stdin.close()
+        except OSError as exc:
+            raise AdapterUnavailable(f"powershell unavailable: {exc}") from exc
+
+    def stop(self) -> None:
+        if self._proc is not None and self._proc.poll() is None:
+            self._proc.kill()
+        self._proc = None
+
+    def busy(self) -> bool:
+        return self._proc is not None and self._proc.poll() is None
+
+
+class PiperTts:
+    """Piper CLI (`piper --model <onnx> --output-raw`) piped to sounddevice. kokoro-onnx is NOT built."""
+
+    def __init__(self, model_path: str, rate: int = 22050):
+        self._sd = _need("sounddevice", "sounddevice")
+        self._model, self._rate = model_path, rate
+        self._proc: Optional[subprocess.Popen] = None
+        self._thread: Optional[threading.Thread] = None
+        try:
+            subprocess.run(["piper", "--help"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
+        except OSError as exc:
+            raise AdapterUnavailable(f"piper executable not found on PATH: {exc}") from exc
+
+    def speak(self, sentence: str) -> None:
+        proc = subprocess.Popen(["piper", "--model", self._model, "--output-raw"], stdin=subprocess.PIPE,
+                                stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+        self._proc = proc
+
+        def run() -> None:
+            audio = proc.communicate(sentence.encode("utf-8"))[0]
+            if self._proc is proc and audio:
+                with self._sd.RawOutputStream(samplerate=self._rate, channels=1, dtype="int16") as out:
+                    for i in range(0, len(audio), 4096):
+                        if self._proc is not proc:
+                            return
+                        out.write(audio[i:i + 4096])
+            if self._proc is proc:
+                self._proc = None
+
+        self._thread = threading.Thread(target=run, daemon=True)
+        self._thread.start()
+
+    def stop(self) -> None:
+        proc, self._proc = self._proc, None
+        if proc is not None and proc.poll() is None:
+            proc.kill()
+
+    def busy(self) -> bool:
+        return self._proc is not None
+
+
+class EnterKeyTrigger:
+    """Push-to-talk: pressing Enter in the terminal starts one listening turn."""
+
+    def __init__(self):
+        self._event = threading.Event()
+        threading.Thread(target=self._pump, daemon=True).start()
+
+    def _pump(self) -> None:
+        for _ in sys.stdin:
+            self._event.set()
+
+    def fired(self) -> bool:
+        was = self._event.is_set()
+        self._event.clear()
+        return was
