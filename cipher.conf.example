@@ -108,7 +108,17 @@ log_level = info
 # ollama_model: model name sent to Ollama (default: qwen2.5:3b)
 # ollama_model = qwen2.5:3b
 
-# tutor_timeout_seconds: most seconds one `cipher --serve` request waits for the backend, 1-300 (default: 30)
+# ---------------------------------------------------------------------------
+# `cipher --serve` keys (JSON Lines mode for a voice app; see docs/CIPHER_API.md).
+# serve mode uses the same backend as `ask` (ollama_port or llama_model_path).
+#   serve_profile          persona; only "tutor" exists (default: tutor)
+#   tutor_max_turns        history turns kept per session, 1-20 (default: 6)
+#   tutor_max_reply_bytes  reply cap, cut at a sentence end, 50-4000 (default: 600)
+#   tutor_timeout_seconds  most seconds one request waits for the backend, 1-300 (default: 30)
+# ---------------------------------------------------------------------------
+# serve_profile = tutor
+# tutor_max_turns = 6
+# tutor_max_reply_bytes = 600
 # tutor_timeout_seconds = 30
 
 # ---------------------------------------------------------------------------
