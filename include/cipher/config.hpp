@@ -102,6 +102,9 @@ struct Config {
     std::string openclaw_path;               // absolute path of the OpenClaw CLI; empty = off
     int         ollama_port = 0;             // 0 = `ask` disabled; otherwise 1-65535
     std::string ollama_model = "qwen2.5:3b"; // Model name for the Ollama backend
+    std::string serve_profile = "tutor";     // --serve persona profile
+    int         tutor_max_turns = 6;        // --serve: history turns per session (1-20)
+    int         tutor_max_reply_bytes = 600; // --serve: reply cap in bytes (50-4000)
     bool        model_tool_calls = false;    // Effective only when ollama_port is set
     std::vector<std::string> memory_deny;    // Blacklist patterns for memory actions ("<action> <id>")
     LlamaCppConfig llama;                    // llama_* keys
