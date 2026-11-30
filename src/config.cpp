@@ -194,6 +194,13 @@ ConfigResult parse_lines(std::istream& stream) {
                 result.config.openclaw_path = value;
             }
 
+        } else if (key == "ollama_model") {
+            if (value.empty()) {
+                result.errors.push_back({line_number, "Invalid ollama_model. Give a model name such as qwen2.5:3b."});
+            } else {
+                result.config.ollama_model = value;
+            }
+
         } else if (key == "ollama_port") {
             int port = 0;
             if (!parse_port(value, port)) {
@@ -311,6 +318,7 @@ Config ConfigParser::defaults() noexcept {
     cfg.orchestration_model = "haiku";
     cfg.orchestration_budget = "0.25";
     cfg.ollama_port = 0;
+    cfg.ollama_model = "qwen2.5:3b";
     cfg.model_tool_calls = false;
     return cfg;
 }

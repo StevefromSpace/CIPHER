@@ -232,7 +232,7 @@ ctest --test-dir build -C Release --output-on-failure
 
 ## 7. Current Test Suites & Counts
 
-**Current verified result:** on `main` `659454e`, a Windows Release build with Ninja (no `CIPHER_WITH_LLAMA`) passed 27/27 CTest tests in about 16.5 s on 2026-11-27. CMake registers 28 tests; the 28th (`cipher_llama_tests`) exists only with `CIPHER_WITH_LLAMA`. The per-target table below is the historical v0.2-era baseline (6 test binaries, 95 cases, 297 assertions, 294 on POSIX due to Win32 locking checks) and was not updated per target:
+**Current verified result:** on `main` `659454e`, a Windows Release build with Ninja (no `CIPHER_WITH_LLAMA`) passed 27/27 CTest tests in about 16.5 s on 2026-11-27. Synora S1 (`cipher --serve` JSON-lines mode, `ollama_model` config key) adds `cipher_serve_mode_tests` and `cipher_serve_repl_regression`; the Windows Release build with those passed 35/35 CTest tests. CMake registers 28 tests at that baseline; the 28th (`cipher_llama_tests`) exists only with `CIPHER_WITH_LLAMA`. The per-target table below is the historical v0.2-era baseline (6 test binaries, 95 cases, 297 assertions, 294 on POSIX due to Win32 locking checks) and was not updated per target:
 
 | Test Target | Source File | Functions / Cases | Assertions / Checks | Purpose |
 | :--- | :--- | :--- | :--- | :--- |
