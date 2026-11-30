@@ -1,0 +1,85 @@
+# Voice setup (Windows, 8 GB RAM)
+
+Goal: the cheapest working voice loop for CIPHER, fully local. Nothing here is verified yet; the model choices are candidates to test with the method in `docs/SERVE_REAL_MODEL_CHECK.md`.
+
+## 0. Check what you already have
+
+```powershell
+python integrations\voice\doctor.py
+```
+
+The doctor only reports. It prints `PASS` or `MISSING` per item, the exact install command for each missing item, and never installs anything. Its only network access is a GET to `http://127.0.0.1:11434/api/tags` (loopback).
+
+## 1. Text-to-speech: Windows SAPI (zero install)
+
+Windows ships System.Speech. No package is needed.
+
+```powershell
+powershell -NoProfile -Command "Add-Type -AssemblyName System.Speech; (New-Object System.Speech.Synthesis.SpeechSynthesizer).GetInstalledVoices().Count"
+```
+
+A number of 1 or more means SAPI works. Voices are installed under Settings > Time & language > Speech.
+
+## 2. Speech-to-text: faster-whisper (tiny or base)
+
+```powershell
+python -m pip install faster-whisper sounddevice
+```
+
+- Start with `tiny` (about 75 MB) for latency. Move to `base` (about 145 MB) only if transcripts are too poor.
+- Models download on first use from the Hugging Face hub. This is the only network step; it is a one-time download, not part of the runtime loop.
+- CPU only: use `device="cpu"`, `compute_type="int8"`.
+
+## 3. Push-to-talk, no VAD
+
+Push-to-talk avoids voice-activity detection, so skip `webrtcvad` and `silero_vad` at first. Record while a key is held, transcribe on release, send the text to `cipher --serve`, speak the reply with SAPI.
+
+Keep the microphone check simple: `sounddevice.query_devices()` must list an input device (`max_input_channels > 0`).
+
+## 4. Local model to pull
+
+Pull one at a time and measure before pulling another. Thinking mode must be off for latency.
+
+| Model | Why try it | Pull |
+|-------|------------|------|
+| qwen2.5:3b | Already installed; the baseline | (installed) |
+| qwen3.5:4b | Candidate upgrade, unverified | `ollama pull qwen3.5:4b` |
+| gemma4:e2b | Small candidate, unverified | `ollama pull gemma4:e2b` |
+| smaller qwen (for example qwen2.5:1.5b) | Lower latency fallback, unverified | `ollama pull qwen2.5:1.5b` |
+
+Thinking mode off: send `"think": false` in the Ollama request body, or set the equivalent flag in the CIPHER config if it exists. Confirm the flag name in the Ollama docs for the installed version before relying on it.
+
+## 5. RAM budget (8 GB total)
+
+Rough working-set estimates. Measure with Task Manager during a real request; these are not measured here.
+
+| Component | Approx. RAM | Notes |
+|-----------|-------------|-------|
+| Windows 11 and desktop | 3.0 to 3.5 GB | Baseline before anything runs |
+| Ollama + qwen2.5:3b (Q4) | 2.5 to 3.0 GB | Model file is 1.9 GB |
+| Ollama + qwen3.5:4b (Q4) | 3.0 to 3.8 GB | Estimate; check file size after pull |
+| Ollama + gemma4:e2b | 2.0 to 2.8 GB | Estimate |
+| CIPHER (`cipher --serve`) | under 50 MB | Estimate |
+| faster-whisper tiny (int8) | 0.2 to 0.4 GB | Estimate |
+| faster-whisper base (int8) | 0.4 to 0.6 GB | Estimate |
+| sounddevice, PowerShell SAPI | under 0.1 GB | Estimate |
+
+Rule of thumb: keep a 1.5 GB headroom. Only one LLM at a time. If the model and STT run together, prefer qwen2.5:3b or the smaller model with whisper tiny.
+
+## 6. Latency measurement checklist
+
+Use the `SERVE_REAL_MODEL_CHECK.md` method for the LLM part, then add voice stages.
+
+- [ ] Warm the model first (one request, discard the result). Record cold start separately.
+- [ ] Per run, record: record-to-release, STT time, LLM time (write to response), TTS start time, first audible word.
+- [ ] Run at least 6 warm requests per model. Report median and max, not only the mean.
+- [ ] Record reply bytes and sentence count (regex `.`, `!`, `?` followed by space or end), as in the serve check.
+- [ ] Record peak RAM from Task Manager during the run.
+- [ ] Mark anything not measured as unmeasured. Do not copy numbers from this document.
+- [ ] Commit the table with the model name, Ollama version, and date.
+
+## 7. Known gaps
+
+- No measured numbers exist yet for STT, TTS, or time to first token.
+- Thinking-mode flag name is unverified.
+- Push-to-talk integration into CIPHER is not implemented in this slice.
