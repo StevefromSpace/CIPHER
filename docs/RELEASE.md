@@ -7,7 +7,7 @@ A milestone is complete only when every item below holds. This is preparation: i
 - [ ] **Clean state.** `git status` shows no uncommitted work on the milestone branch. Generated files are in the ignored build directory.
 - [ ] **Version and milestone.** `CMakeLists.txt` `project(... VERSION ...)`, `README.md`, and `docs/PROJECT_STATE.md` name the same version and milestone.
 - [ ] **Build.** `scripts\verify.ps1` completes with no errors on Windows. CI builds on ubuntu-24.04 and windows-2022.
-- [ ] **Tests.** All CTest tests pass (37/37 on `main` `fd0af3c`, Windows Release with Ninja, no `CIPHER_WITH_LLAMA`, 2026-11-30). The `integrations` Python suite passes. The `tools/pipeline` suite passes only after an in-tree `build\` exists (see `RESET_RECOVERY.md` section 3).
+- [ ] **Tests.** All CTest tests pass (37/37 on `main` `1739130`, Windows Release with Ninja, no `CIPHER_WITH_LLAMA`, 2026-11-30). The `integrations` Python suite passes. The `tools/pipeline` suite passes only after an in-tree `build\` exists (see `RESET_RECOVERY.md` section 3).
 - [ ] **CI on the exact SHA.** The PR head SHA has a green CI run. A green run on an earlier commit does not count.
 - [ ] **Documentation.** `PROJECT_STATE.md` describes what exists. `ROADMAP.md` marks the milestone status. `DECISIONS.md` has an ADR for each architectural decision in the milestone.
 - [ ] **Architecture consistency.** Core does not depend on memory or assistant layers, per `ARCHITECTURE.md`.

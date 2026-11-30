@@ -1,6 +1,6 @@
 # Synora Tutor Integration
 
-Status: as built. S1-S5 are merged (last verified `main` `fd0af3c`); S6 (cloud
+Status: as built. S1-S5 are merged (last verified `main` `1739130`); S6 (cloud
 fallback) is design-only and awaiting owner decisions. This document was the
 proposal; sections now say what is built and what is not. Deadline: 2026-12-29.
 Handover: `docs/HANDOFF.md`. Canonical serve contract:
