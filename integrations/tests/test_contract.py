@@ -16,6 +16,8 @@ from integrations.contract import (
     ResponseTooLargeError,
     read_bounded,
     safe_urlopen,
+    clear_secrets,
+    register_secret,
     sanitize_sensitive_data,
     validate_assistant_request,
     validate_loopback_url,
@@ -213,6 +215,32 @@ class TestSharedContract(unittest.TestCase):
     # -------------------------------------------------------------------------
     # 5. read_bounded tests
     # -------------------------------------------------------------------------
+
+    def test_exact_value_redaction_all_forms(self):
+        self.addCleanup(clear_secrets)
+        secret = 'p@ss w/"rd\u00e9!'
+        register_secret(secret)
+        register_secret("abc")  # too short: ignored
+        import json, urllib.parse
+        for text in (
+            f"boom {secret} end",
+            f"GET /x?k={urllib.parse.quote(secret, safe='')}&a=1",
+            f"GET /x?k={urllib.parse.quote_plus(secret)}",
+            json.dumps({"err": secret}),
+            json.dumps({"err": secret}, ensure_ascii=False),
+        ):
+            out = sanitize_sensitive_data(text)
+            self.assertIn("[REDACTED]", out, text)
+            self.assertNotIn("p@ss", out)
+            self.assertNotIn("p%40ss", out)
+        self.assertEqual(sanitize_sensitive_data("abc stays"), "abc stays")
+
+    def test_secret_registry_capped_newest_kept(self):
+        self.addCleanup(clear_secrets)
+        for i in range(520):
+            register_secret(f"secret-value-{i:04d}")
+        self.assertEqual(sanitize_sensitive_data("secret-value-0000"), "secret-value-0000")  # oldest evicted
+        self.assertEqual(sanitize_sensitive_data("secret-value-0519"), "[REDACTED]")
 
     def test_read_bounded_exactly_at_limit(self):
         payload = b"X" * 100

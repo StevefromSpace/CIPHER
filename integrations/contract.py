@@ -8,10 +8,12 @@ Neither cipher_core nor cipher_memory depends on this module.
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 from enum import Enum
+import json
 import math
 import re
 from typing import Any, Dict, Optional, Tuple
 import urllib.error
+import urllib.parse
 import urllib.request
 
 
@@ -86,10 +88,40 @@ class AssistantResponse:
         return self.status == AssistantStatus.OK
 
 
+# Exact-value redaction: known secret values are masked wherever they appear, even without a label.
+# Design inspired by OpenClaw secret-redaction-registry (MIT); independently implemented.
+MIN_SECRET_LEN = 6
+MAX_SECRETS = 512
+_secrets: list = []  # insertion order; newest kept when over the cap
+
+
+def register_secret(value: Any) -> None:
+    """Remember a secret value so sanitize_sensitive_data masks it. Too-short values are ignored."""
+    if not isinstance(value, str) or len(value) < MIN_SECRET_LEN or value in _secrets:
+        return
+    _secrets.append(value)
+    del _secrets[:-MAX_SECRETS]
+
+
+def clear_secrets() -> None:
+    _secrets.clear()
+
+
+def _secret_forms(value: str) -> list:
+    """Raw, percent-encoded (quote and quote_plus) and JSON-escaped spellings of a secret."""
+    forms = {value, urllib.parse.quote(value, safe=""), urllib.parse.quote_plus(value),
+             json.dumps(value)[1:-1], json.dumps(value, ensure_ascii=False)[1:-1]}
+    return [f for f in forms if len(f) >= MIN_SECRET_LEN]
+
+
 def sanitize_sensitive_data(message: str) -> str:
     """Strips credentials, tokens, API keys, basic auth, or private authorization headers from logs/errors."""
     if not message:
         return ""
+    # Longest forms first so a secret containing another registered secret is fully masked.
+    forms = sorted({f for v in _secrets for f in _secret_forms(v)}, key=len, reverse=True)
+    for form in forms:
+        message = message.replace(form, "[REDACTED]")
     # Redact URL embedded credentials (user:pass@host)
     sanitized = re.sub(r'://([^:]+):([^@]+)@', r'://\1:[REDACTED]@', message)
     # Redact authorization tokens and keys (with space, colon, or equals separator)
