@@ -85,6 +85,8 @@ list of what is open. If it disagrees with code, the code wins; fix this file.
   History itself is real LRU with 4 sessions.
 - `ServeGate` is a process-wide flag; one serve loop per process only.
 - No "set topic" utterance parsing; the client sends `topic`/`level` fields.
+- `serve_profile=assistant` (general voice persona) exists beside `tutor`; its empty-reply
+  fallback is a small branch in `src/serve_mode.cpp` driven by `ServeProfile::empty_reply`.
 - Tutor memory notes use category `general` (not `preference`).
 - No cancellation: a barge-in lets the running generation finish; the client
   ignores that response by `id`.
