@@ -7,7 +7,7 @@ namespace cipher {
 namespace {
 
 const char* const DISABLED_TEXT =
-    "Memory is disabled. Set memory_file in cipher.conf to enable remember, recall, forget, and memories.";
+    "Memory is disabled. Set memory_file in cipher.conf to enable remember, recall, forget, search, and memories.";
 
 const char* const UNAVAILABLE_TEXT =
     "Memory is unavailable because its file could not be loaded. Fix or move the file, then restart CIPHER.";
@@ -17,7 +17,11 @@ const char* const HELP_TEXT =
     "  remember <id> <text>  Store text under an id (saved immediately)\n"
     "  recall <id>           Show the text stored under an id\n"
     "  forget <id>           Delete the text stored under an id\n"
+    "  search <keyword>      Find entries containing a keyword (max 20)\n"
     "  memories              List stored ids";
+
+constexpr std::size_t MAX_SEARCH_KEYWORD_BYTES = 64;
+constexpr std::size_t MAX_SEARCH_HITS = 20;
 
 std::string trim(const std::string& value) {
     const auto first = value.find_first_not_of(" \t\r\n");
@@ -37,7 +41,7 @@ void split_first_word(const std::string& text, std::string& word, std::string& r
 
 bool is_memory_command(const std::string& command) {
     return command == "remember" || command == "recall" ||
-           command == "forget"   || command == "memories";
+           command == "forget"   || command == "memories" || command == "search";
 }
 
 } // namespace
@@ -80,6 +84,13 @@ std::string MemoryCommands::run(const std::string& command, const std::string& a
     }
     if (command == "memories") {
         return list_ids();
+    }
+
+    if (command == "search") {
+        if (arguments.empty() || arguments.size() > MAX_SEARCH_KEYWORD_BYTES) {
+            return "Usage: search <keyword>  (1 to 64 bytes)";
+        }
+        return search(arguments);
     }
 
     std::string id;
@@ -165,6 +176,14 @@ std::string MemoryCommands::forget(const std::string& id) {
     }
     const std::string failure = save_or_roll_back(before);
     return failure.empty() ? "Forgot '" + id + "'." : failure;
+}
+
+// Same matching as the model tool memory.search; entries denied for recall are skipped like `recall`.
+std::string MemoryCommands::search(const std::string& keyword) const {
+    const std::string hits = search_memory_snippets(store_, keyword, MAX_SEARCH_HITS, [this](const MemoryEntry& entry) {
+        return check_permission("recall", entry.id).empty();
+    });
+    return hits.empty() ? "No matching memory entries." : hits.substr(0, hits.size() - 1);
 }
 
 std::string MemoryCommands::list_ids() const {
