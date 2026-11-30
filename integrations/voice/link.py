@@ -1,5 +1,6 @@
 """Non-blocking JSON-lines link to `cipher --serve` (stdlib only; child-process stdin/stdout, no sockets)."""
 
+import collections
 import json
 import os
 import queue
@@ -8,6 +9,8 @@ import threading
 from typing import Optional, Sequence
 
 _EOF = object()
+MAX_PENDING_LINES = 256  # reply lines buffered before the oldest is dropped
+MAX_ABANDONED = 256  # cancelled ids remembered; oldest forgotten beyond this
 
 
 class LinkDead(Exception):
@@ -18,9 +21,9 @@ class CipherLink:
     def __init__(self, command: Sequence[str], cwd: Optional[str] = None):
         self._command, self._cwd = list(command), cwd
         self._proc: Optional[subprocess.Popen] = None
-        self._lines: "queue.Queue" = queue.Queue()
+        self._lines: "queue.Queue" = queue.Queue(maxsize=MAX_PENDING_LINES)
         self._next_id = 0
-        self._abandoned = set()  # cancelled ids: any reply for them is dropped
+        self._abandoned: "collections.OrderedDict[str, None]" = collections.OrderedDict()  # cancelled ids
 
     def start(self) -> None:
         self._proc = subprocess.Popen(
@@ -31,8 +34,8 @@ class CipherLink:
     @staticmethod
     def _pump(proc, lines) -> None:
         for line in proc.stdout:
-            lines.put(line)
-        lines.put(_EOF)
+            _put_drop_oldest(lines, line)
+        _put_drop_oldest(lines, _EOF)
 
     def _write(self, obj: dict) -> None:
         if self._proc is None or self._proc.poll() is not None:
@@ -51,7 +54,9 @@ class CipherLink:
 
     def cancel(self, session: str, req_id: str) -> None:
         """Ask CIPHER to cancel. Older builds may answer bad_request or ignore it: either is harmless."""
-        self._abandoned.add(req_id)
+        self._abandoned[req_id] = None
+        while len(self._abandoned) > MAX_ABANDONED:
+            self._abandoned.popitem(last=False)
         self._write({"id": req_id, "session": session, "cancel": True})
 
     def poll(self, timeout: float = 0) -> Optional[dict]:
@@ -68,8 +73,15 @@ class CipherLink:
                 msg = json.loads(line)
             except ValueError:
                 continue
-            if isinstance(msg, dict) and msg.get("id") not in self._abandoned:
-                return msg
+            if not isinstance(msg, dict):
+                continue
+            if msg.get("status") == "cancelled":
+                continue  # cancel acknowledgement: never a reply the voice loop acts on
+            rid = msg.get("id")
+            if isinstance(rid, str) and rid in self._abandoned:
+                del self._abandoned[rid]  # the cancelled request's reply arrived; forget the id
+                continue
+            return msg
 
     def close(self) -> None:
         proc, self._proc = self._proc, None
@@ -81,6 +93,19 @@ class CipherLink:
         except (OSError, subprocess.TimeoutExpired):
             proc.kill()
             proc.wait()
+
+
+def _put_drop_oldest(lines: "queue.Queue", item) -> None:
+    """Never block the reader thread: when full, discard the oldest buffered item."""
+    while True:
+        try:
+            lines.put_nowait(item)
+            return
+        except queue.Full:
+            try:
+                lines.get_nowait()
+            except queue.Empty:
+                pass
 
 
 def conf_cwd(conf: Optional[str]) -> Optional[str]:

@@ -24,6 +24,14 @@ class State(enum.Enum):
     SPEAKING = "speaking"
 
 
+_MAX_ERROR_CHARS = 120
+
+
+def _describe(exc: BaseException) -> str:
+    """Exception type and a length-capped message, for status lines shown to the human."""
+    return f"{type(exc).__name__}: {str(exc)[:_MAX_ERROR_CHARS]}"
+
+
 _SENTENCE_END = re.compile(r"(?<=[.!?…])\s+|\n+")
 _MARKUP = re.compile(r"[*`#_>]+")
 
@@ -140,7 +148,7 @@ class VoiceLoop:
         try:
             text = self.stt.transcribe(frames).strip()
         except Exception as exc:  # STT is a plug-in; never kill the loop
-            self._say(f"[stt failed: {exc}]")
+            self._say(f"[stt failed: {_describe(exc)}]")
             text = ""
         if not text:
             self._to(State.IDLE)
@@ -148,7 +156,7 @@ class VoiceLoop:
         try:
             self._pending = self.link.send(self.session, text)
         except Exception as exc:
-            self._say(f"[cipher unavailable: {exc}]")
+            self._say(f"[cipher unavailable: {_describe(exc)}]")
             self._start_speaking(FALLBACK_TEXT)
             return
         self._to(State.THINKING)
@@ -159,7 +167,7 @@ class VoiceLoop:
             reply = self.link.poll(0)
         except Exception as exc:
             self._pending = None
-            self._say(f"[cipher unavailable: {exc}]")
+            self._say(f"[cipher unavailable: {_describe(exc)}]")
             self._start_speaking(FALLBACK_TEXT)
             return
         if reply is None or reply.get("id") != self._pending:
@@ -203,7 +211,7 @@ class VoiceLoop:
             try:
                 self.link.cancel(self.session, self._pending)
             except Exception as exc:
-                self._say(f"[cancel failed: {exc}]")
+                self._say(f"[cancel failed: {_describe(exc)}]")
             self._pending = None
         self._chunks = []
         hits, self._hits = self._hits, []
