@@ -37,7 +37,7 @@ python -m pip install faster-whisper sounddevice
 
 ## 3. Push-to-talk, no VAD
 
-Push-to-talk avoids voice-activity detection, so skip `webrtcvad` and `silero_vad` at first. Record while a key is held, transcribe on release, send the text to `cipher --serve`, speak the reply with SAPI.
+The `--wake` flag is push-to-talk, not a wake word: press Enter, then speak. The adapter starts a listening turn on Enter (`EnterKeyTrigger`), and the reply is spoken with SAPI. Silero VAD still decides where each utterance ends.
 
 Keep the microphone check simple: `sounddevice.query_devices()` must list an input device (`max_input_channels > 0`).
 
@@ -87,4 +87,4 @@ Use the `SERVE_REAL_MODEL_CHECK.md` method for the LLM part, then add voice stag
 
 - No measured numbers exist yet for STT, TTS, or time to first token.
 - Thinking-mode flag name is unverified.
-- Push-to-talk integration into CIPHER is not implemented in this slice.
+- Push-to-talk (`--wake`, press Enter then speak) is wired into the voice adapter; barge-in and stop phrase are not yet verified on hardware.

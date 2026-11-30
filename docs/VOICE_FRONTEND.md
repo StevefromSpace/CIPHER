@@ -17,9 +17,9 @@ python -m integrations.voice --cipher <path to cipher exe> --config <path to cip
 
 - `--text-mode`: typed lines act as speech, replies are printed. No audio libraries, works in CI. `:q` quits.
 - Without `--text-mode`: real audio adapters are tried; if the microphone, VAD or STT cannot be built the program prints why and falls back to text mode. If no TTS works, replies are printed.
-- `--wake`: push-to-talk, press Enter to start one listening turn. Without it, listening is continuous (use headphones). A wake word is not built.
+- `--wake`: push-to-talk. Press Enter, then speak to start one listening turn. It is not a wake word; no wake word is built. Without it, listening is continuous (use headphones).
 - `--piper-model <voice.onnx>`: use Piper for TTS; otherwise Windows SAPI is used.
-- `--config`: `cipher` reads `cipher.conf` from its working directory, so the process is started in that file's folder (the file must be named `cipher.conf`).
+- `--config`: the file must be named exactly `cipher.conf`. `cipher` reads `cipher.conf` from its working directory, so the process is started in that file's folder.
 
 ## States
 
@@ -65,6 +65,10 @@ spec); independently implemented.
 `integrations/voice/tests/`: chunker, echo guard, state machine, barge-in
 cancel, and the link against a fake `cipher --serve` subprocess
 (`tests/fake_serve.py`).
+
+## Verified on real hardware (2026-11-30)
+
+Verified on real mic+speaker 2026-11-30: replies ~10 s end to end with qwen2.5:3b on 8 GB RAM; barge-in/stop phrase not yet reported.
 
 ## Verified end to end (text mode, 2026-11-30)
 
