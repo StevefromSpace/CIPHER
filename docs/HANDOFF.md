@@ -7,7 +7,7 @@ list of what is open. If it disagrees with code, the code wins; fix this file.
 ## 1. Repo state
 
 - Repo: `StevefromSpace/CIPHER`, default branch `main`.
-- Last verified `main` SHA: `fd0af3c` (merge of PR #96, tutor code guard). Local
+- Last verified `main` SHA: `1739130` (merge of PR #115, tool-loop detectors). Local
   `scripts/verify.ps1` on it: 37/37 CTest passed, Windows Release, 2026-11-30.
   Docs-only PRs may sit on top; check `git log origin/main` and
   `docs/PROJECT_STATE.md` section 1 for the newest verified SHA.
