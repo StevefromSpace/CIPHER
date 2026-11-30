@@ -406,3 +406,12 @@ For full architectural diagrams and long-term philosophical context, see [ARCHIT
 - **Transport recommended:** a user-run OpenAI-compatible proxy on loopback. Rejected for now: OS HTTPS (Windows-only, Linux needs a dependency), spawned `curl` or `claude` (key in argv, direct internet calls).
 - **Tests:** scripted backends only; no live call in CI.
 - **Consequence:** the non-goals "cloud models" and "new dependencies" in `docs/SYNORA_TUTOR_INTEGRATION.md` are amended. S6 code waits for the owner approvals listed in CLOUD_FALLBACK.md section 6.
+
+---
+
+### 27. No C++ to Rust Rewrite (Owner Decision)
+
+- **Status:** Accepted (owner review, 2026-11-30).
+- **Decision:** No rewrite of CIPHER from C++ to Rust. The core stays modern C++17, as decision 2 (Language Selection) requires.
+- **Rationale:** The Dec 18 handover deadline leaves no room for a rewrite. The project has working, verified code (v1.0.0, orchestration, `--serve`). AI inference runs in llama.cpp or Ollama outside CIPHER's code, so the implementation language does not change answer quality. The owner must be able to read and maintain the code (decision 9). A rewrite would be speculative architecture with no verified need.
+- **Revisit:** Only a small Rust component (for example a sandbox or process runner) behind a C ABI, and only after handover. That would need its own ADR and owner approval.
