@@ -31,6 +31,7 @@
 //   openclaw_path — absolute path of the OpenClaw CLI for `ask`; local ollama/ models, no tools (default: empty = off)
 //   ollama_port — 127.0.0.1 port of a local Ollama server for the `ask` command (default: 0 = disabled)
 //   ollama_model — model name sent to Ollama (default: qwen2.5:3b)
+//   tutor_timeout_seconds — most seconds one `--serve` request may wait for the backend, 1-300 (default: 30)
 //   model_tool_calls — true lets `ask` answers request time.now/system.info, each needing owner "yes" (default: false)
 //   memory_deny — repeatable; a pattern that refuses memory actions, e.g. `share *` (default: none)
 //   llama_model_path — local .gguf file for the in-process llama.cpp backend; needs a
@@ -102,6 +103,7 @@ struct Config {
     std::string openclaw_path;               // absolute path of the OpenClaw CLI; empty = off
     int         ollama_port = 0;             // 0 = `ask` disabled; otherwise 1-65535
     std::string ollama_model = "qwen2.5:3b"; // Model name for the Ollama backend
+    double      tutor_timeout_seconds = 30.0; // `--serve` per-request backend timeout, 1-300
     bool        model_tool_calls = false;    // Effective only when ollama_port is set
     std::vector<std::string> memory_deny;    // Blacklist patterns for memory actions ("<action> <id>")
     LlamaCppConfig llama;                    // llama_* keys

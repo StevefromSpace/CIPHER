@@ -165,7 +165,7 @@ int main(int argc, char** argv) {
 
     // Serve mode: stdout carries only protocol lines (logs go to stderr), no banner, no REPL commands.
     if (argc > 1 && std::string(argv[1]) == "--serve") {
-        return cipher::run_serve(backend.get(), std::cin, std::cout);
+        return cipher::run_serve(backend.get(), std::cin, std::cout, cfg.tutor_timeout_seconds);
     }
 
     // Orchestration jobs are opt-in: with no orchestration_dir the `job` commands fall through to the core.

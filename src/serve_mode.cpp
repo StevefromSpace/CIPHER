@@ -1,6 +1,7 @@
 #include "cipher/serve_mode.hpp"
 
 #include "cipher/cipher_core.hpp"
+#include "cipher/serve_gate.hpp"
 
 #include <nlohmann/json.hpp>
 
@@ -17,6 +18,8 @@ using nlohmann::json;
 const char* const kBadRequestText = "Sorry, I did not understand that request.";
 const char* const kTooLongText = "That was too long for me. Please say it in a shorter way.";
 const char* const kUnavailableText = "Sorry, I cannot answer right now.";
+const char* const kBusyText = "One moment, please.";
+const char* const kTimeoutText = "Sorry, that took too long. Please ask again.";
 
 void write_line(std::ostream& out, const std::string& id, const std::string& text, const char* status) {
     const json reply{{"id", id}, {"text", text}, {"status", status}};
@@ -51,11 +54,17 @@ void handle_line(const std::string& line, IAssistantBackend* backend, std::ostre
         return;
     }
 
+    const ServeGate gate;
+    if (!gate.acquired()) {
+        write_line(out, id, kBusyText, "busy");
+        return;
+    }
     const AssistantResponse response = AssistantManager::submit(backend, backend_request);
     if (response.is_ok()) {
         write_line(out, id, response.text, "ok");
+    } else if (response.status == AssistantStatus::Timeout) {
+        write_line(out, id, kTimeoutText, "timeout");
     } else {
-        // shortcut: every backend failure is backend_unavailable until S4 adds busy/timeout.
         write_line(out, id, kUnavailableText, "backend_unavailable");
     }
 }
