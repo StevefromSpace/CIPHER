@@ -51,6 +51,14 @@ reply text is passed over stdin, never in a command line. Spoken input is
 untrusted: it is sent as ordinary text, so it gets the same permission policy
 as typed input. A tool confirmation (`yes`) is not handled by voice.
 
+## Stop phrases
+
+A finished utterance that is exactly "stop", "cancel", "stop talking" or "be quiet"
+(case and punctuation ignored) stops TTS, cancels any pending request and returns
+to idle without being sent to the model. Substrings never match ("stop the music
+at 5" goes to the model as usual). Design inspired by OVOS-STOP-1 (Apache-2.0
+spec); independently implemented.
+
 ## Tests
 
 `python -m unittest discover -s integrations` (the CI Python job) runs
