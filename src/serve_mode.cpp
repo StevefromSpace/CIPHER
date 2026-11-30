@@ -1,6 +1,7 @@
 #include "cipher/serve_mode.hpp"
 
 #include "cipher/cipher_core.hpp"
+#include "cipher/serve_gate.hpp"
 #include "cipher/conversation_history.hpp"
 #include "cipher/tutor.hpp"
 
@@ -20,6 +21,8 @@ using nlohmann::json;
 const char* const kBadRequestText = "Sorry, I did not understand that request.";
 const char* const kTooLongText = "That was too long for me. Please say it in a shorter way.";
 const char* const kUnavailableText = "Sorry, I cannot answer right now.";
+const char* const kBusyText = "One moment, please.";
+const char* const kTimeoutText = "Sorry, that took too long. Please ask again.";
 const std::size_t kMaxSessions = 4;
 const std::size_t kMaxTopicBytes = 100;
 const std::size_t kMaxTrackedSessions = 64; // shortcut: wipe-all at the cap, S4 adds real LRU
@@ -128,11 +131,19 @@ void handle_line(const std::string& line, ServeContext& ctx, std::ostream& out) 
     }
     backend_request.prompt = built.prompt;
 
+    const ServeGate gate;
+    if (!gate.acquired()) {
+        write_line(out, id, kBusyText, "busy");
+        return;
+    }
     const AssistantResponse response = AssistantManager::submit(ctx.backend, backend_request);
     const std::string spoken = response.is_ok() ? sanitize_tutor_reply(response.text, ctx.options.max_reply_bytes)
                                                 : std::string();
+    if (response.status == AssistantStatus::Timeout) {
+        write_line(out, id, kTimeoutText, "timeout");
+        return;
+    }
     if (spoken.empty()) {
-        // shortcut: every backend failure is backend_unavailable until S4 adds busy/timeout.
         write_line(out, id, kUnavailableText, "backend_unavailable");
         return;
     }

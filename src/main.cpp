@@ -170,7 +170,7 @@ int main(int argc, char** argv) {
         serve_options.max_turns = static_cast<std::size_t>(cfg.tutor_max_turns);
         serve_options.max_reply_bytes = static_cast<std::size_t>(cfg.tutor_max_reply_bytes);
         serve_options.memory = &memory;
-        return cipher::run_serve(backend.get(), std::cin, std::cout, 30.0, serve_options);
+        return cipher::run_serve(backend.get(), std::cin, std::cout, cfg.tutor_timeout_seconds, serve_options);
     }
 
     // Orchestration jobs are opt-in: with no orchestration_dir the `job` commands fall through to the core.

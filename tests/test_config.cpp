@@ -247,6 +247,19 @@ static void test_ollama_model_default_parses_and_rejects_empty() {
     check(!empty.ok() && empty.errors[0].line == 1, "ollama_model: empty value rejected", "Expected line 1 error");
 }
 
+static void test_tutor_timeout_seconds() {
+    check(cipher::ConfigParser::defaults().tutor_timeout_seconds == 30.0, "tutor_timeout_seconds default 30", "bad default");
+    const cipher::ConfigResult r = cipher::ConfigParser::load_from_string("tutor_timeout_seconds = 12.5\n");
+    check(r.ok() && r.config.tutor_timeout_seconds == 12.5, "tutor_timeout_seconds: valid value stored", "not stored");
+    const char* bad[] = {"0", "0.5", "301", "-1", "abc", "nan", "inf", "", "5s"};
+    bool all_rejected = true;
+    for (const char* v : bad) {
+        all_rejected = all_rejected &&
+            !(cipher::ConfigParser::load_from_string(std::string("tutor_timeout_seconds = ") + v + "\n").ok());
+    }
+    check(all_rejected, "tutor_timeout_seconds: out-of-range and malformed values rejected", "a bad value was accepted");
+}
+
 static void test_ollama_port_rejects_invalid_values() {
     const char* bad[] = {"ollama_port = 0\n", "ollama_port = 65536\n", "ollama_port = +80\n",
                          "ollama_port = 80x\n", "ollama_port = abc\n", "ollama_port =\n"};
@@ -565,6 +578,7 @@ int main() {
     test_ollama_port_defaults_to_disabled_and_parses_valid_ports();
     test_orchestration_agent_local_needs_a_backend();
     test_ollama_port_rejects_invalid_values();
+    test_tutor_timeout_seconds();
     test_ollama_model_default_parses_and_rejects_empty();
     test_llama_model_path_parses_and_excludes_ollama_port();
     test_llama_settings_default_to_previous_fixed_values();

@@ -240,6 +240,14 @@ ConfigResult parse_lines(std::istream& stream) {
                 result.config.ollama_port = port;
             }
 
+        } else if (key == "tutor_timeout_seconds") {
+            float seconds = 0.0f;
+            if (!parse_temperature(value, seconds) || seconds < 1.0f || seconds > 300.0f) {
+                result.errors.push_back({line_number, "Invalid tutor_timeout_seconds '" + value + "'. Use a number from 1 to 300."});
+            } else {
+                result.config.tutor_timeout_seconds = seconds;
+            }
+
         } else if (key == "model_tool_calls") {
             if (value != "true" && value != "false") {
                 result.errors.push_back({line_number, "Invalid model_tool_calls '" + value + "'. Use true or false."});
@@ -347,6 +355,7 @@ Config ConfigParser::defaults() noexcept {
     cfg.orchestration_budget = "0.25";
     cfg.ollama_port = 0;
     cfg.ollama_model = "qwen2.5:3b";
+    cfg.tutor_timeout_seconds = 30.0;
     cfg.model_tool_calls = false;
     cfg.tutor_max_turns = 6;
     cfg.tutor_max_reply_bytes = 600;
