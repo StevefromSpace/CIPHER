@@ -354,6 +354,71 @@ void test_usage_and_routing_do_not_need_disk() {
           "disabled check did not come first");
 }
 
+void test_search_finds_keyword_case_insensitively() {
+    const std::string path = fresh_path("search_basic");
+    cipher::MemoryStore seed;
+    seed.set("pref_tea", "Green tea at noon", "preference");
+    seed.set("note_a", "unrelated");
+    seed.save(path);
+    auto session = open_session(path);
+    const auto hit = session.execute("search TEA");
+    check(hit.handled && contains(hit.text, "pref_tea") && contains(hit.text, "Green tea at noon") &&
+              !contains(hit.text, "note_a"),
+          "search: matches id/content case-insensitively and skips non-matches", "got: " + hit.text);
+    check(contains(session.execute("search zzz").text, "No matching memory entries."),
+          "search: no match reports so", "got: " + session.execute("search zzz").text);
+}
+
+void test_search_usage() {
+    auto session = open_session(fresh_path("search_usage"));
+    check(contains(session.execute("search").text, "Usage: search <keyword>"),
+          "search: missing keyword shows usage", "got: " + session.execute("search").text);
+    check(contains(session.execute("search " + std::string(65, 'k')).text, "Usage: search <keyword>"),
+          "search: over-long keyword shows usage", "keyword over 64 bytes accepted");
+}
+
+void test_search_respects_recall_deny() {
+    const std::string path = fresh_path("search_deny");
+    cipher::MemoryStore seed;
+    seed.set("secret_key", "needle protected");
+    seed.set("open_note", "needle visible");
+    seed.save(path);
+    cipher::PermissionPolicy policy;
+    policy.add_blacklist_pattern("recall secret*");
+    cipher::MemoryCommands session(path, policy);
+    session.open();
+    const auto hit = session.execute("search needle");
+    check(contains(hit.text, "open_note") && !contains(hit.text, "secret_key") && !contains(hit.text, "protected"),
+          "search: entries denied for recall are skipped", "got: " + hit.text);
+}
+
+void test_search_caps_hits_and_snippet_length() {
+    const std::string path = fresh_path("search_caps");
+    cipher::MemoryStore seed;
+    for (int i = 0; i < 30; ++i) {
+        seed.set("e" + std::to_string(i), "hit " + std::string(300, 'x'));
+    }
+    seed.save(path);
+    auto session = open_session(path);
+    const auto hit = session.execute("search hit");
+    std::size_t lines = 0;
+    for (char c : hit.text) lines += c == '\n';
+    check(lines == 19 && !contains(hit.text, std::string(201, 'x')),
+          "search: 20 hits (19 separators), snippets cut to 200 bytes",
+          "lines=" + std::to_string(lines) + " len=" + std::to_string(hit.text.size()));
+}
+
+void test_search_disabled_and_help() {
+    cipher::MemoryCommands off("");
+    off.open();
+    check(contains(off.execute("search tea").text, "Memory is disabled"),
+          "search: disabled path", "got: " + off.execute("search tea").text);
+    cipher::MemoryCommands on(fresh_path("search_help"));
+    on.open();
+    check(contains(on.execute("help").text, "search <keyword>"),
+          "search: listed in help when enabled", "got: " + on.execute("help").text);
+}
+
 } // namespace
 
 int main() {
@@ -375,6 +440,11 @@ int main() {
     test_gate_allows_monitor_remember_and_forget();
     test_gate_denied_remember_leaves_file_byte_identical();
     test_gate_denied_forget_leaves_file_byte_identical();
+    test_search_finds_keyword_case_insensitively();
+    test_search_usage();
+    test_search_respects_recall_deny();
+    test_search_caps_hits_and_snippet_length();
+    test_search_disabled_and_help();
 
     std::cout << '\n';
     if (g_failures != 0) {

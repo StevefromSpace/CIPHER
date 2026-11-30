@@ -4,7 +4,7 @@
 // ---------------------------------------------------------------------------
 // cipher/memory_commands.hpp  —  REPL commands for persistent memory
 //
-// Handles the commands remember, recall, forget, and memories by driving a
+// Handles the commands remember, recall, forget, search, and memories by driving a
 // MemoryStore. This layer depends only on cipher_memory. cipher_core never
 // sees it: the REPL (main.cpp) offers each input here first, then to the core.
 //
@@ -59,6 +59,7 @@ private:
     std::string remember(const std::string& id, const std::string& content);
     std::string recall(const std::string& id) const;
     std::string forget(const std::string& id);
+    std::string search(const std::string& keyword) const;
     std::string list_ids() const;
     std::string save_or_roll_back(const MemoryStore& before);
     // Empty string when the action may run; otherwise the denial message.

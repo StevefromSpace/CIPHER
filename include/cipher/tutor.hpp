@@ -10,6 +10,8 @@ namespace cipher {
 struct ServeProfile {
     const char* name;
     const char* system_prompt;
+    const char* empty_reply;  // spoken instead of backend_unavailable when the sanitized reply is empty; nullptr = none
+    bool uses_context;        // true: topic and level are appended to the prompt
 };
 
 inline const ServeProfile* find_serve_profile(const std::string& name) {
@@ -20,7 +22,15 @@ inline const ServeProfile* find_serve_profile(const std::string& name) {
          "End with exactly one real question only when it helps the learner; never end with a bare label such as Question. "
          "Stay on the learner's topic; if the request is off-topic, politely steer back to the topic in one sentence. "
          "You never promise code, scripts or lists, so never say you will give one. "
-         "Match your wording to the learner's level."},
+         "Match your wording to the learner's level.",
+         nullptr, true},
+        {"assistant",
+         "You are a calm, concise, helpful voice assistant. Your reply is read aloud, so speak plain English. "
+         "Use at most 3 short sentences. Never use markdown, lists, code blocks, links or symbols. "
+         "Ask a question only when you truly need more information. "
+         "If you do not know something, say so politely instead of inventing facts, and politely decline requests you cannot help with. "
+         "You never promise code, scripts or lists, so never say you will give one.",
+         "Sorry, I didn't catch an answer for that.", false},
     };
     for (const ServeProfile& p : kProfiles) {
         if (name == p.name) return &p;

@@ -58,7 +58,7 @@ log_level = info
 # memory_file
 #
 # Optional path to the persistent memory file. When set, CIPHER enables the
-# remember, recall, forget, and memories commands. Each change is saved to
+# remember, recall, forget, search, and memories commands. Each change is saved to
 # this file immediately. The file is plain text and can be read or edited by
 # hand.
 #
@@ -111,7 +111,7 @@ log_level = info
 # ---------------------------------------------------------------------------
 # `cipher --serve` keys (JSON Lines mode for a voice app; see docs/CIPHER_API.md).
 # serve mode uses the same backend as `ask` (ollama_port or llama_model_path).
-#   serve_profile          persona; only "tutor" exists (default: tutor)
+#   serve_profile          persona: "tutor" or "assistant" (general voice assistant) (default: tutor)
 #   tutor_max_turns        history turns kept per session, 1-20 (default: 6)
 #   tutor_max_reply_bytes  reply cap, cut at a sentence end, 50-4000 (default: 600)
 #   tutor_timeout_seconds  most seconds one request waits for the backend, 1-300 (default: 30)
@@ -178,6 +178,7 @@ log_level = info
 # A pattern that refuses memory commands. Repeat the line for more patterns.
 # A pattern is matched against "<action> <id>", the action alone, or "memory".
 # Actions: remember, recall, forget, share (share = ask --memory).
+# `search` shows only entries a `recall` is allowed on.
 # `memories` lists ids only (no content), so it is not gated; a deny applies
 # to remember, recall, forget, and share on that id.
 # `*` works only at the start or end of a pattern.
