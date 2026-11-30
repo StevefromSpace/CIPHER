@@ -32,6 +32,7 @@ from integrations.contract import (
     ResponseTooLargeError,
     read_bounded,
     safe_urlopen,
+    register_secret,
     sanitize_sensitive_data,
     validate_assistant_request,
 )
@@ -110,6 +111,7 @@ class DodaiosBridge(BaseAssistantBackend):
 
     def _sanitize_error(self, message: str) -> str:
         """Strips credentials or secrets from error output."""
+        register_secret(self.config.api_key)
         return sanitize_sensitive_data(message)
 
     def submit_prompt(self, request: AssistantRequest) -> AssistantResponse:
