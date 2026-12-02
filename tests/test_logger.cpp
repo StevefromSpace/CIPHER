@@ -114,6 +114,25 @@ static void test_logger_writes_to_file() {
           "Expected '[INFO ]' in log contents");
 }
 
+static void test_logger_strips_cr_lf_from_messages() {
+    const char* path = "test_logger_tmp_inject.log";
+    delete_file(path);
+    {
+        cipher::Logger log(cipher::LogLevel::DEBUG, path);
+        log.info("first\r\n2026-01-01 00:00:00 [ERROR] forged\nlast");
+    }
+    const std::string contents = read_file(path);
+    delete_file(path);
+
+    size_t lines = 0;
+    for (const char c : contents) lines += (c == '\n');
+    check(lines == 1 && contents.find('\r') == std::string::npos,
+          "log injection: CR/LF in message cannot start a new log line",
+          "Expected exactly one line without CR, got: " + contents);
+    check(contents.find("first") != std::string::npos && contents.find("last") != std::string::npos,
+          "log injection: message text is kept", "Expected message text to remain");
+}
+
 static void test_logger_level_labels() {
     const char* path = "test_logger_tmp_labels.log";
     delete_file(path);
@@ -304,6 +323,7 @@ int main() {
     test_logger_construction_no_file();
     test_logger_construction_with_file();
     test_logger_writes_to_file();
+    test_logger_strips_cr_lf_from_messages();
     test_logger_level_labels();
     test_logger_timestamp_in_output();
     test_logger_level_filtering_below_threshold();

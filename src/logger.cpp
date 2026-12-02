@@ -4,7 +4,9 @@
 #include <chrono>
 #include <ctime>
 #include <iomanip>
+#include <algorithm>
 #include <iostream>
+#include <mutex>
 #include <sstream>
 #include <string>
 
@@ -73,10 +75,13 @@ const char* level_label(LogLevel level) noexcept {
 // Builds the complete log line string.
 // ---------------------------------------------------------------------------
 std::string format_line(LogLevel level, const std::string& message) {
+    // CR/LF would let a message forge extra log lines.
+    std::string safe = message;
+    std::replace_if(safe.begin(), safe.end(), [](char c) { return c == '\r' || c == '\n'; }, ' ');
     std::ostringstream out;
     out << current_local_time()
         << " [" << level_label(level) << "] "
-        << message;
+        << safe;
     return out.str();
 }
 
@@ -125,6 +130,10 @@ void Logger::log(LogLevel level, const std::string& message) {
 // ---------------------------------------------------------------------------
 void Logger::emit(LogLevel level, const std::string& message) {
     const std::string line = format_line(level, message);
+
+    // One lock for all Loggers: they share stderr, and a Logger may be used from several threads.
+    static std::mutex emit_mutex;
+    const std::lock_guard<std::mutex> lock(emit_mutex);
 
     // Always write to stderr.
     std::cerr << line << '\n';

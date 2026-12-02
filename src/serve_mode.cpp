@@ -98,6 +98,22 @@ void write_line(std::ostream& out, const std::string& id, const std::string& tex
     out << reply.dump(-1, ' ', false, json::error_handler_t::replace) << '\n' << std::flush;
 }
 
+// Last-resort reply from a catch block: a failed write (closed stream, bad_alloc) must not escape.
+void try_write_line(std::ostream& out, const std::string& id, const std::string& text, const char* status) noexcept {
+    try {
+        write_line(out, id, text, status);
+    } catch (...) {
+    }
+}
+
+// Joins on every exit path, including exceptions, so a joinable std::thread is never destroyed.
+struct ThreadJoiner {
+    std::thread& thread;
+    ~ThreadJoiner() {
+        if (thread.joinable()) thread.join();
+    }
+};
+
 bool is_blank(const std::string& line) {
     return line.find_first_not_of(" \t\r\n") == std::string::npos;
 }
@@ -235,7 +251,13 @@ bool dispatch(ServeContext& ctx, const std::string& id, const AssistantRequest& 
     const auto flight = std::make_shared<Flight>();
     IAssistantBackend* backend = ctx.backend;
     std::thread worker([flight, &inbox, backend, request] {
-        AssistantResponse response = AssistantManager::submit(backend, request);
+        AssistantResponse response;
+        try {
+            response = AssistantManager::submit(backend, request);
+        } catch (...) {  // an exception leaving a std::thread body would std::terminate
+            response = AssistantResponse();
+            response.status = AssistantStatus::Unavailable;
+        }
         const std::lock_guard<std::mutex> lock(inbox.mutex);
         flight->response = response;
         flight->done = true;
@@ -333,10 +355,12 @@ int run_serve(IAssistantBackend* backend, std::istream& in, std::ostream& out, d
         warm.prompt = "Reply with one word: ready.";
         try {
             AssistantManager::submit(backend, warm);
-        } catch (const std::exception&) {
+        } catch (...) {
         }
     }
     std::thread reader(read_lines, std::ref(in), std::ref(ctx.inbox));
+    const ThreadJoiner join_reader{reader};
+    const ThreadJoiner join_orphan{ctx.orphan};  // destroyed first, before the reader is joined
     for (;;) {
         QueuedLine entry;
         {
@@ -354,16 +378,14 @@ int run_serve(IAssistantBackend* backend, std::istream& in, std::ostream& out, d
             } else {
                 handle_line(entry.text, ctx, out);
             }
-        } catch (const std::exception&) {
-            write_line(out, "", kUnavailableText, "backend_unavailable");
+        } catch (...) {  // std::exception or not: the client still gets a clean error for this request
+            try_write_line(out, entry.id, kUnavailableText, "backend_unavailable");
         }
         const std::lock_guard<std::mutex> lock(ctx.inbox.mutex);
         take_cancel(ctx.inbox, entry.id); // a leftover cancel must not hit a later request with the same id
         ctx.inbox.has_active = false;
     }
-    reader.join();
-    if (ctx.orphan.joinable()) ctx.orphan.join();
-    return 0;
+    return 0;  // the joiners above join the orphan, then the reader
 }
 
 } // namespace cipher

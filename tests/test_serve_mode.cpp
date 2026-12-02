@@ -8,6 +8,7 @@
 #include <mutex>
 #include <thread>
 #include <sstream>
+#include <stdexcept>
 #include <string>
 #include <vector>
 
@@ -126,6 +127,37 @@ void test_backend_failures_report_unavailable() {
     r = serve(nullptr, "{\"id\":\"4\",\"text\":\"hi\"}\n", &clean);
     check(clean && r.size() == 1 && r[0]["status"] == "backend_unavailable" && r[0]["id"] == "4",
           "no backend configured: backend_unavailable", r.empty() ? "none" : r[0].dump());
+}
+
+// Throws a type that is not derived from std::exception on the first call, then answers normally.
+class ThrowingBackend : public ScriptedBackend {
+public:
+    bool throw_std = false;
+    cipher::AssistantResponse execute_request(const cipher::AssistantRequest& request) override {
+        if (dispatches++ == 0) {
+            if (throw_std) throw std::runtime_error("boom");
+            throw 42;
+        }
+        last_request = request;
+        return reply;
+    }
+};
+
+void test_throwing_backend_gets_error_reply_not_abort() {
+    for (const bool throw_std : {false, true}) {
+        ThrowingBackend backend;
+        backend.throw_std = throw_std;
+        backend.reply.status = cipher::AssistantStatus::Ok;
+        backend.reply.text = "fine";
+        bool clean = false;
+        const auto r = serve(&backend,
+                             "{\"id\":\"a\",\"text\":\"hi\"}\n{\"id\":\"b\",\"text\":\"again\"}\n", &clean);
+        const std::string label = throw_std ? "std::exception" : "non-std exception";
+        check(clean && r.size() == 2 && r[0]["id"] == "a" && r[0]["status"] == "backend_unavailable" &&
+                  r[1]["id"] == "b" && r[1]["status"] == "ok",
+              "throwing backend (" + label + "): error reply for that request, loop continues",
+              r.empty() ? "none" : r[0].dump());
+    }
 }
 
 void test_timeout_status_is_reported() {
@@ -342,6 +374,7 @@ int main() {
     test_blank_lines_are_skipped_and_loop_continues();
     test_too_long_never_dispatches();
     test_backend_failures_report_unavailable();
+    test_throwing_backend_gets_error_reply_not_abort();
     test_timeout_status_is_reported();
     test_timeout_seconds_reach_the_backend();
     test_busy_when_request_in_flight();
