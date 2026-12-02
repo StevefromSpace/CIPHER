@@ -4,6 +4,7 @@
 
 #include "cipher/memory.hpp"
 
+#include <chrono>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
@@ -665,6 +666,23 @@ void test_dedupe_and_entry_cap() {
           "cap: load of over-cap file fails closed", "over-cap load accepted");
 }
 
+static void test_import_stops_at_cap_quickly() {
+    std::string legacy;
+    for (int i = 0; i < 400000; ++i) legacy += "k" + std::to_string(i) + " = v\n";
+    cipher::MemoryStore store;
+    const auto t0 = std::chrono::steady_clock::now();
+    auto res = store.load_from_string(legacy);
+    const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - t0).count();
+    check(!res.is_ok() && store.empty() && res.errors.size() == 1 && ms < 2000,
+          "import: huge legacy file fails fast at the entry cap",
+          "ok=" + std::to_string(res.is_ok()) + " errors=" + std::to_string(res.errors.size()) + " ms=" + std::to_string(ms));
+
+    std::string at_cap;
+    for (std::size_t i = 0; i < cipher::MemoryStore::DEFAULT_MAX_ENTRIES; ++i) at_cap += "k" + std::to_string(i) + " = v\n";
+    check(store.load_from_string(at_cap).is_ok() && store.size() == cipher::MemoryStore::DEFAULT_MAX_ENTRIES,
+          "import: file exactly at the cap still loads", "at-cap load failed");
+}
+
 int main() {
     std::cout << "Running CIPHER Memory Subsystem Test Suite...\n\n";
 
@@ -684,6 +702,7 @@ int main() {
     test_whitespace_category_and_entry_count_validation();
     test_oversized_file_rejected();
     test_dedupe_and_entry_cap();
+    test_import_stops_at_cap_quickly();
 #if !defined(_WIN32)
     test_inspection_failure_is_not_missing_file();
 #endif

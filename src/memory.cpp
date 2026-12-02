@@ -9,6 +9,7 @@
 #include <fstream>
 #include <sstream>
 #include <algorithm>
+#include <unordered_set>
 #include <cctype>
 
 #if defined(_WIN32)
@@ -270,12 +271,18 @@ MemoryResult MemoryStore::load_from_string(const std::string& text) {
 
     std::vector<MemoryEntry> temp_entries;
     std::optional<MemoryEntry> current_entry;
-    std::vector<std::string> seen_ids;
+    std::unordered_set<std::string> seen_ids;
+    bool over_cap = false;
 
     // Check if the input is purely empty or whitespace
     bool has_any_content = false;
 
     while (std::getline(ss, line)) {
+        // Stop early: a file past the entry cap is rejected anyway, so don't parse the rest.
+        if (seen_ids.size() > max_entries_) {
+            over_cap = true;
+            break;
+        }
         ++line_number;
         if (!line.empty() && line.back() == '\r') {
             line.pop_back();
@@ -308,12 +315,12 @@ MemoryResult MemoryStore::load_from_string(const std::string& text) {
                 }
 
                 // Check for duplicate entry IDs
-                if (std::find(seen_ids.begin(), seen_ids.end(), entry_id) != seen_ids.end()) {
+                if (seen_ids.count(entry_id)) {
                     result.errors.push_back({line_number, "Duplicate memory entry ID '" + entry_id + "'."});
                     continue;
                 }
 
-                seen_ids.push_back(entry_id);
+                seen_ids.insert(entry_id);
                 current_entry = MemoryEntry{};
                 current_entry->id = entry_id;
                 current_entry->category = "general";
@@ -416,10 +423,10 @@ MemoryResult MemoryStore::load_from_string(const std::string& text) {
                     // Legacy migration: key is ID, val is content
                     if (!is_valid_id(key)) {
                         result.errors.push_back({line_number, "Legacy entry ID '" + key + "' is invalid."});
-                    } else if (std::find(seen_ids.begin(), seen_ids.end(), key) != seen_ids.end()) {
+                    } else if (seen_ids.count(key)) {
                         result.errors.push_back({line_number, "Duplicate legacy entry ID '" + key + "'."});
                     } else {
-                        seen_ids.push_back(key);
+                        seen_ids.insert(key);
                         MemoryEntry leg;
                         leg.id = key;
                         leg.category = "general";
@@ -446,7 +453,7 @@ MemoryResult MemoryStore::load_from_string(const std::string& text) {
     }
 
     // Check entry count if header explicitly provided one
-    if (expected_entry_count >= 0 && static_cast<int>(temp_entries.size()) != expected_entry_count) {
+    if (!over_cap && expected_entry_count >= 0 && static_cast<int>(temp_entries.size()) != expected_entry_count) {
         result.errors.push_back({line_number, "Mismatched entry count: header specifies " +
                                  std::to_string(expected_entry_count) + " entries, but " +
                                  std::to_string(temp_entries.size()) + " were parsed."});
@@ -459,8 +466,8 @@ MemoryResult MemoryStore::load_from_string(const std::string& text) {
         return result;
     }
 
-    if (result.errors.empty() && temp_entries.size() > max_entries_) {
-        result.errors.push_back({0, "Memory file has " + std::to_string(temp_entries.size()) +
+    if (result.errors.empty() && (over_cap || temp_entries.size() > max_entries_)) {
+        result.errors.push_back({0, "Memory file has more than " + std::to_string(max_entries_) +
                                  " entries, over the limit of " + std::to_string(max_entries_) + "."});
     }
 
