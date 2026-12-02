@@ -4,6 +4,9 @@
 #include "cipher/memory.hpp"
 
 #include <algorithm>
+#include <atomic>
+#include <chrono>
+#include <cstdint>
 #include <cctype>
 #include <ctime>
 #include <exception>
@@ -27,12 +30,28 @@ bool is_valid_tool_id(const std::string& id) {
     return true;
 }
 
+// splitmix64 finalizer: a bijection on 64 bits, so distinct inputs never collide.
+std::uint64_t mix64(std::uint64_t x) {
+    x += 0x9E3779B97F4A7C15ULL;
+    x = (x ^ (x >> 30)) * 0xBF58476D1CE4E5B9ULL;
+    x = (x ^ (x >> 27)) * 0x94D049BB133111EBULL;
+    return x ^ (x >> 31);
+}
+
+// 16 hex chars. One seed per process plus a counter, both through a bijection, so two tags in one process always differ;
+// random_device (which is deterministic on some old MinGW) and the clocks only separate processes.
 std::string make_session_tag() {
-    std::random_device device;
-    const std::uint32_t value = device();
+    static std::atomic<std::uint64_t> counter{0};
+    static const std::uint64_t seed = [] {
+        std::random_device device;
+        std::uint64_t value = (static_cast<std::uint64_t>(device()) << 32) ^ device();
+        value ^= static_cast<std::uint64_t>(std::chrono::steady_clock::now().time_since_epoch().count());
+        return mix64(value ^ static_cast<std::uint64_t>(std::chrono::system_clock::now().time_since_epoch().count()));
+    }();
+    const std::uint64_t value = mix64(seed + counter.fetch_add(1) * 0x9E3779B97F4A7C15ULL);
     static constexpr const char* kHex = "0123456789abcdef";
     std::string tag;
-    for (int shift = 28; shift >= 0; shift -= 4) {
+    for (int shift = 60; shift >= 0; shift -= 4) {
         tag.push_back(kHex[(value >> shift) & 0xFU]);
     }
     return tag;

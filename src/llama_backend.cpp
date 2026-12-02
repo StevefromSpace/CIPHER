@@ -198,6 +198,10 @@ AssistantResponse LlamaCppBackend::generate(const std::string& prompt) {
     if (!tokenize(vocab, apply_chat_template(model_.get(), prompt), tokens)) {
         return make_failure_response(AssistantStatus::Error, "llama.cpp could not tokenize the prompt.");
     }
+    // The constructor already enforces this; re-check so the unsigned subtraction below can never wrap.
+    if (config_.max_output_tokens >= config_.context_tokens) {
+        return make_failure_response(AssistantStatus::Error, "Invalid llama.cpp settings: output tokens must be below the context size.");
+    }
     const auto window = static_cast<std::size_t>(config_.context_tokens - config_.max_output_tokens);
     if (tokens.size() > window) {
         return make_failure_response(AssistantStatus::Error,
