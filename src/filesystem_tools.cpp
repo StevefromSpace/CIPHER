@@ -189,7 +189,14 @@ void register_filesystem_tools(ToolRegistry& registry, const std::string& root,
             if (!stream) {
                 throw std::runtime_error("filesystem.read: file could not be opened.");
             }
-            return std::string(std::istreambuf_iterator<char>(stream), std::istreambuf_iterator<char>());
+            // Bounded read: a file that grew after the size check must not be read unbounded.
+            std::string content(static_cast<std::size_t>(MAX_READ_BYTES) + 1, '\0');
+            stream.read(content.data(), static_cast<std::streamsize>(content.size()));
+            content.resize(static_cast<std::size_t>(stream.gcount()));
+            if (content.size() > MAX_READ_BYTES) {
+                throw std::runtime_error("filesystem.read: file is larger than the 64 KiB limit.");
+            }
+            return content;
             });
         },
         [root, private_files](const std::string& arguments) {
