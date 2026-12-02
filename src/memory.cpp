@@ -4,6 +4,7 @@
 
 #include "cipher/memory.hpp"
 
+#include <atomic>
 #include <chrono>
 #include <filesystem>
 #include <fstream>
@@ -17,6 +18,9 @@
 #define WIN32_LEAN_AND_MEAN
 #endif
 #include <windows.h>
+#else
+#include <fcntl.h>
+#include <unistd.h>
 #endif
 
 namespace cipher {
@@ -55,6 +59,36 @@ bool is_integer(const std::string& s) {
         }
     }
     return true;
+}
+
+// Per-process unique temp name so a REPL and a --serve process never share one.
+std::string unique_temp_path(const std::string& filepath) {
+    static std::atomic<unsigned> counter{0};
+#if defined(_WIN32)
+    const unsigned long pid = GetCurrentProcessId();
+#else
+    const unsigned long pid = static_cast<unsigned long>(getpid());
+#endif
+    return filepath + ".tmp." + std::to_string(pid) + "." + std::to_string(counter.fetch_add(1));
+}
+
+// Forces file (or, on POSIX, directory) data to stable storage. Returns false on failure.
+bool sync_to_disk(const std::string& path, bool is_directory) {
+#if defined(_WIN32)
+    if (is_directory) return true;  // MoveFileEx(MOVEFILE_WRITE_THROUGH) covers the rename on Windows
+    HANDLE h = CreateFileW(std::filesystem::path(path).wstring().c_str(), GENERIC_WRITE,
+                           FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (h == INVALID_HANDLE_VALUE) return false;
+    const bool ok = FlushFileBuffers(h) != 0;
+    CloseHandle(h);
+    return ok;
+#else
+    const int fd = ::open(path.c_str(), is_directory ? (O_RDONLY | O_DIRECTORY) : O_RDONLY);
+    if (fd < 0) return false;
+    const bool ok = ::fsync(fd) == 0;
+    ::close(fd);
+    return ok;
+#endif
 }
 
 } // anonymous namespace
@@ -115,6 +149,14 @@ void MemoryStore::clear() noexcept {
     schema_version_ = CURRENT_SCHEMA_VERSION;
 }
 
+// Another entry (different id) with the same category and content.
+const MemoryEntry* MemoryStore::find_duplicate(const MemoryEntry& entry) const noexcept {
+    for (const auto& e : entries_) {
+        if (e.id != entry.id && e.category == entry.category && e.content == entry.content) return &e;
+    }
+    return nullptr;
+}
+
 bool MemoryStore::set(const MemoryEntry& entry, std::string* error_msg) {
     if (!is_valid_id(entry.id)) {
         if (error_msg) {
@@ -128,6 +170,14 @@ bool MemoryStore::set(const MemoryEntry& entry, std::string* error_msg) {
         if (error_msg) {
             *error_msg = "Invalid memory category '" + entry.category +
                          "': categories must not contain control characters or leading/trailing whitespace.";
+        }
+        return false;
+    }
+
+    if (entry.content.size() > MAX_CONTENT_BYTES) {
+        if (error_msg) {
+            *error_msg = "Memory entry content is " + std::to_string(entry.content.size()) +
+                         " bytes; the limit is " + std::to_string(MAX_CONTENT_BYTES) + " bytes.";
         }
         return false;
     }
@@ -147,6 +197,10 @@ bool MemoryStore::set(const MemoryEntry& entry, std::string* error_msg) {
         if (entries_[*idx].category == sanitized.category && entries_[*idx].content == sanitized.content) {
             return true;  // identical re-set: keep timestamps
         }
+        if (const MemoryEntry* dup = find_duplicate(sanitized)) {
+            if (error_msg) *error_msg = "Duplicate of existing memory entry '" + dup->id + "'.";
+            return false;
+        }
         entries_[*idx] = sanitized;
     } else {
         // Fail closed: no eviction, so no entry is silently lost.
@@ -154,11 +208,9 @@ bool MemoryStore::set(const MemoryEntry& entry, std::string* error_msg) {
             if (error_msg) *error_msg = "Memory is full (" + std::to_string(max_entries_) + " entries); forget one first.";
             return false;
         }
-        for (const auto& e : entries_) {
-            if (e.category == sanitized.category && e.content == sanitized.content) {
-                if (error_msg) *error_msg = "Duplicate of existing memory entry '" + e.id + "'.";
-                return false;
-            }
+        if (const MemoryEntry* dup = find_duplicate(sanitized)) {
+            if (error_msg) *error_msg = "Duplicate of existing memory entry '" + dup->id + "'.";
+            return false;
         }
         // Create new entry
         if (sanitized.created_at <= 0) sanitized.created_at = now;
@@ -409,6 +461,9 @@ MemoryResult MemoryStore::load_from_string(const std::string& text) {
                 } else {
                     try {
                         expected_entry_count = std::stoi(val);
+                        if (expected_entry_count < 0) {
+                            result.errors.push_back({line_number, "Invalid entry_count value '" + val + "': must not be negative."});
+                        }
                     } catch (...) {
                         result.errors.push_back({line_number, "Entry count out of range: '" + val + "'."});
                     }
@@ -518,6 +573,12 @@ MemoryResult MemoryStore::load(const std::string& filepath) {
         result.ok = false;
         return result;
     }
+    if (file_size == 0) {
+        // save() never writes zero bytes (the header is always present), so this is a torn or truncated file.
+        result.errors.push_back({0, "Memory file is empty (0 bytes), likely truncated by a crash: " + filepath});
+        result.ok = false;
+        return result;
+    }
     if (file_size > MAX_FILE_BYTES) {
         result.errors.push_back({0, "Memory file exceeds maximum size (" + std::to_string(file_size) +
                                         " > " + std::to_string(MAX_FILE_BYTES) + " bytes): " + filepath});
@@ -546,7 +607,14 @@ MemoryResult MemoryStore::save(const std::string& filepath) const {
     MemoryResult result;
     std::string serialized = serialize();
 
-    std::string temp_path = filepath + ".tmp";
+    if (serialized.size() > MAX_FILE_BYTES) {
+        result.errors.push_back({0, "Memory is too large to save (" + std::to_string(serialized.size()) + " > " +
+                                        std::to_string(MAX_FILE_BYTES) + " bytes); forget some entries."});
+        result.ok = false;
+        return result;
+    }
+
+    const std::string temp_path = unique_temp_path(filepath);
 
     // Write to temporary file first
     {
@@ -568,6 +636,15 @@ MemoryResult MemoryStore::save(const std::string& filepath) const {
             result.ok = false;
             return result;
         }
+    }
+
+    // Data must be on disk before the rename, or a crash can leave a renamed but empty file.
+    if (!sync_to_disk(temp_path, false)) {
+        result.errors.push_back({0, "Failed to flush temporary file to disk: " + temp_path});
+        std::error_code rm_ec;
+        std::filesystem::remove(temp_path, rm_ec);
+        result.ok = false;
+        return result;
     }
 
     // Atomic replacement: rename temporary file to target path
@@ -596,6 +673,13 @@ MemoryResult MemoryStore::save(const std::string& filepath) const {
         result.ok = false;
         return result;
     }
+    std::filesystem::path parent = std::filesystem::path(filepath).parent_path();
+    if (parent.empty()) parent = ".";
+    if (!sync_to_disk(parent.string(), true)) {
+        result.errors.push_back({0, "Failed to flush memory directory to disk: " + parent.string()});
+        result.ok = false;
+        return result;
+    }
 #endif
 
     result.ok = true;
@@ -614,7 +698,9 @@ std::string lowered_text(std::string text) {
 
 // Entry text stays one line and printable so it cannot imitate a TOOL_CALL line to the model.
 std::string one_line_snippet(const std::string& content) {
-    std::string out = content.substr(0, kSearchSnippetBytes);
+    std::size_t cut = (std::min)(content.size(), kSearchSnippetBytes);
+    while (cut > 0 && cut < content.size() && (static_cast<unsigned char>(content[cut]) & 0xC0) == 0x80) --cut;  // codepoint boundary
+    std::string out = content.substr(0, cut);
     for (char& c : out) {
         if (static_cast<unsigned char>(c) < 0x20 || c == 0x7f) c = ' ';
     }
