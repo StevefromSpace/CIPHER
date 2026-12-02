@@ -174,6 +174,17 @@ void test_size_bound_fails_after_permission(const Sandbox& sandbox) {
           "Expected Failed with the size limit message");
 }
 
+void test_exact_limit_file_is_read_whole(const Sandbox& sandbox) {
+    write_text(sandbox.root / "edge.txt", std::string(64 * 1024, 'y'));
+    cipher::ToolRegistry registry;
+    cipher::register_filesystem_tools(registry, sandbox.root.string());
+
+    const cipher::ToolResult result = call(registry, "edge.txt");
+    check(result.outcome == cipher::ToolOutcome::Completed && result.output.size() == 64 * 1024,
+          "filesystem.read: file of exactly 64 KiB is returned whole",
+          "Expected the full 64 KiB at the limit");
+}
+
 void test_symlink_is_rejected(const Sandbox& sandbox) {
     std::error_code error;
     fs::create_directory_symlink(sandbox.outside, sandbox.root / "link-dir", error);
@@ -295,6 +306,7 @@ int main() {
     test_missing_file_and_empty_argument_are_denied(sandbox);
     test_missing_root_denies_instead_of_crashing(sandbox);
     test_size_bound_fails_after_permission(sandbox);
+    test_exact_limit_file_is_read_whole(sandbox);
     test_symlink_is_rejected(sandbox);
 #ifdef _WIN32
     test_junction_is_rejected(sandbox);
