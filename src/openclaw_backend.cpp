@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <filesystem>
 #include <optional>
 #include <utility>
@@ -14,6 +15,12 @@ namespace {
 
 constexpr const char* kLocalModelPrefix = "ollama/";
 constexpr int kProbeTimeoutMs = 10000;
+constexpr double kMinTimeoutSeconds = 0.001;
+constexpr double kMaxTimeoutSeconds = 600.0;
+#ifdef _WIN32
+// The prompt rides in argv; CreateProcess caps the command line near 32767 chars and quoting can double it.
+constexpr std::size_t kMaxPromptBytesInArgv = 8000;
+#endif
 
 AssistantResponse failure(AssistantStatus status, std::string message) {
     AssistantResponse resp;
@@ -94,15 +101,25 @@ AssistantResponse OpenClawBackend::execute_request(const AssistantRequest& reque
         return failure(AssistantStatus::PolicyViolation, "OpenClaw is run without tools; tool requests are refused.");
     }
 
+#ifdef _WIN32
+    if (request.prompt.size() > kMaxPromptBytesInArgv) {
+        return failure(AssistantStatus::Error, "Prompt is too long to pass to OpenClaw on the command line (limit " +
+                                                   std::to_string(kMaxPromptBytesInArgv) + " bytes).");
+    }
+#endif
+    if (!std::isfinite(request.timeout_seconds)) {
+        return failure(AssistantStatus::Error, "OpenClaw timeout must be a finite number of seconds.");
+    }
+    const double timeout_seconds = std::clamp(request.timeout_seconds, kMinTimeoutSeconds, kMaxTimeoutSeconds);
     const auto started = std::chrono::steady_clock::now();
-    const int timeout_ms = std::max(1, static_cast<int>(request.timeout_seconds * 1000.0));
+    const int timeout_ms = static_cast<int>(timeout_seconds * 1000.0);
 
     if (const std::string problem = tool_inventory_problem(kProbeTimeoutMs); !problem.empty()) {
         return failure(AssistantStatus::Unavailable, "Tool isolation blocker: " + problem);
     }
 
     std::vector<std::string> argv{config_.cli_path, "agent", "--message", request.prompt, "--model", model,
-                                  "--timeout", std::to_string(static_cast<int>(request.timeout_seconds)),
+                                  "--timeout", std::to_string(std::max(1, static_cast<int>(timeout_seconds))),
                                   "--profile", config_.profile, "--json"};
     if (request.session_id && !request.session_id->empty()) {
         argv.push_back("--session-id");
