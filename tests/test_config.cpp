@@ -331,6 +331,20 @@ static void test_llama_settings_parse_valid_values() {
           "llama token counts: accept 1 and the int32 maximum", "Expected the full int32 range");
 }
 
+static void test_llama_output_must_fit_inside_context() {
+    const char* bad[] = {"llama_max_output_tokens = 8192\n",  // default context is 4096
+                         "llama_context_tokens = 100\nllama_max_output_tokens = 100\n",
+                         "llama_context_tokens = 100\nllama_max_output_tokens = 101\n"};
+    for (const char* text : bad) {
+        const cipher::ConfigResult r = cipher::ConfigParser::load_from_string(text);
+        check(!r.ok() && r.config.llama.context_tokens == 4096, "llama: output >= context rejected",
+              std::string("Expected an error and defaults for: ") + text);
+    }
+    const cipher::ConfigResult ok =
+        cipher::ConfigParser::load_from_string("llama_context_tokens = 100\nllama_max_output_tokens = 99\n");
+    check(ok.ok(), "llama: output below context accepted", "Expected 99 < 100 to parse");
+}
+
 static void test_llama_settings_reject_invalid_values() {
     const char* bad_counts[] = {"", "0", "-1", "+5", "12x", "1.5", " 1 2", "2147483648", "99999999999", "0x10"};
     for (const char* key : {"llama_context_tokens", "llama_max_output_tokens"}) {
@@ -593,6 +607,7 @@ int main() {
     test_llama_settings_default_to_previous_fixed_values();
     test_llama_settings_parse_valid_values();
     test_llama_settings_reject_invalid_values();
+    test_llama_output_must_fit_inside_context();
     test_model_tool_calls_defaults_off_and_parses_bool();
     test_serve_warmup();
     test_tutor_limits();
