@@ -22,6 +22,12 @@
 
 namespace {
 
+#ifdef MSG_NOSIGNAL
+constexpr int kTestSendFlags = MSG_NOSIGNAL;  // test server must not die on SIGPIPE either
+#else
+constexpr int kTestSendFlags = 0;
+#endif
+
 int g_failures = 0;
 int g_passes   = 0;
 
@@ -440,7 +446,7 @@ void test_total_deadline_stops_slow_trickle() {
         const char byte = 'x';
         // Each byte arrives well inside a per-recv timeout, but the sum exceeds the total budget.
         for (int i = 0; i < 40; ++i) {
-            if (send(client, &byte, 1, 0) != 1) break;
+            if (send(client, &byte, 1, kTestSendFlags) != 1) break;
             std::this_thread::sleep_for(std::chrono::milliseconds(100));
         }
         close_test_socket(client);
