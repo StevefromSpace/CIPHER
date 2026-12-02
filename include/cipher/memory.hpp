@@ -76,6 +76,9 @@ public:
     // Max memory file size accepted by load(); larger files are rejected unread.
     static constexpr std::uintmax_t MAX_FILE_BYTES = 16u * 1024u * 1024u;
 
+    // Cap on one entry's content; set() rejects longer text so the file cannot outgrow MAX_FILE_BYTES.
+    static constexpr std::size_t MAX_CONTENT_BYTES = 4096;
+
     // Default cap on entries; set() of a new id and load() fail once it is reached (no eviction).
     static constexpr std::size_t DEFAULT_MAX_ENTRIES = 10000;
 
@@ -84,6 +87,8 @@ public:
 
     // Inspection
     bool has(const std::string& id) const noexcept;
+    // Another entry (different id) with the same category and content, or nullptr.
+    const MemoryEntry* find_duplicate(const MemoryEntry& entry) const noexcept;
     std::optional<MemoryEntry> get(const std::string& id) const;
     const std::vector<MemoryEntry>& all() const noexcept { return entries_; }
     size_t size() const noexcept { return entries_.size(); }

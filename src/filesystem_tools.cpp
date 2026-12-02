@@ -1,6 +1,7 @@
 #include "cipher/filesystem_tools.hpp"
 
 #include <algorithm>
+#include <cctype>
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
@@ -48,6 +49,25 @@ bool is_reparse_point_or_symlink(const fs::path& path) {
 #else
     return false;
 #endif
+}
+
+// A private file, or one of its per-process save temp files (<private>.tmp*, written next to it by MemoryStore::save).
+bool is_private(const fs::path& path, const std::vector<std::string>& private_files) {
+    auto lower = [](std::string text) {
+        std::transform(text.begin(), text.end(), text.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+        return text;
+    };
+    for (const std::string& private_file : private_files) {
+        if (private_file.empty()) continue;
+        std::error_code error;
+        if (fs::equivalent(path, private_file, error) && !error) return true;
+        const fs::path priv(private_file);
+        const std::string prefix = lower(priv.filename().string() + ".tmp");
+        if (lower(path.filename().string()).compare(0, prefix.size(), prefix) != 0) continue;
+        error.clear();
+        if (fs::equivalent(path.parent_path(), priv.parent_path().empty() ? fs::path(".") : priv.parent_path(), error) && !error) return true;
+    }
+    return false;
 }
 
 // Returns the canonical path of a regular file under the canonical root.
@@ -99,21 +119,10 @@ fs::path resolve_under_root(const fs::path& canonical_root, const std::string& a
     // Memory, log and config files are CIPHER's own data and stay behind memory_deny and the owner's REPL.
     // equivalent() compares file identity, so case, 8.3 names and hard links cannot dodge it; a private
     // path that does not exist yet yields an error and no match, and is checked again on the next call.
-    for (const std::string& private_file : private_files) {
-        std::error_code error;
-        if (!private_file.empty() && fs::equivalent(canonical_file, private_file, error) && !error) {
-            throw std::runtime_error("filesystem.read refuses CIPHER's own memory, log and configuration files.");
-        }
+    if (is_private(canonical_file, private_files)) {
+        throw std::runtime_error("filesystem.read refuses CIPHER's own memory, log and configuration files.");
     }
     return canonical_file;
-}
-
-bool is_private(const fs::path& path, const std::vector<std::string>& private_files) {
-    for (const std::string& private_file : private_files) {
-        std::error_code error;
-        if (!private_file.empty() && fs::equivalent(path, private_file, error) && !error) return true;
-    }
-    return false;
 }
 
 // shortcut: first 100 entries by name; upgrade with paging when a model needs larger folders.
