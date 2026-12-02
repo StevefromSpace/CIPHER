@@ -3,6 +3,7 @@
 #include <filesystem>
 #include <fstream>
 #include <iostream>
+#include <limits>
 #include <memory>
 #include <string>
 #include <vector>
@@ -100,6 +101,32 @@ int main() {
         const auto& argv = r->calls[1];
         check(argv.back() == "s1" && argv[argv.size() - 2] == "--session-id", "a session id is passed through");
     }
+    {
+        auto r = std::make_shared<FakeRunner>();
+        auto bad = req;
+        bad.timeout_seconds = std::numeric_limits<double>::quiet_NaN();
+        check(make(r).execute_request(bad).status == cipher::AssistantStatus::Error && r->calls.empty(),
+              "a NaN timeout is rejected before any process runs");
+        bad.timeout_seconds = 1e300;
+        make(r).execute_request(bad);
+        check(r->calls.size() == 2 && r->calls[1][7] == "600", "a huge timeout is clamped to 600 seconds");
+        bad.timeout_seconds = -5.0;
+        r->calls.clear();
+        make(r).execute_request(bad);
+        check(r->calls.size() == 2 && r->calls[1][7] == "1", "a negative timeout is clamped up to 1 second");
+    }
+#ifdef _WIN32
+    {
+        auto r = std::make_shared<FakeRunner>();
+        auto big = req;
+        big.prompt = std::string(9000, 'a');
+        check(make(r).execute_request(big).status == cipher::AssistantStatus::Error && r->calls.empty(),
+              "an oversized prompt is refused cleanly without launching");
+        big.prompt = std::string(7000, '"') + "\\";
+        check(make(r).execute_request(big).status == cipher::AssistantStatus::Ok,
+              "a prompt under the bound with quotes and backslashes still runs");
+    }
+#endif
 
     std::error_code ec;
     fs::remove(fake_cli, ec);
