@@ -309,6 +309,13 @@ ConfigResult parse_lines(std::istream& stream) {
         result.errors.push_back({0, "Set only one of ollama_port, llama_model_path or openclaw_path. `ask` uses one backend."});
     }
 
+    // Checked on the final values, so key order does not matter; the backend relies on this too.
+    if (result.config.llama.max_output_tokens >= result.config.llama.context_tokens) {
+        result.errors.push_back({0, "llama_max_output_tokens (" + std::to_string(result.config.llama.max_output_tokens) +
+                                        ") must be below llama_context_tokens (" +
+                                        std::to_string(result.config.llama.context_tokens) + ")."});
+    }
+
     if (result.config.orchestration_agent == "local" && result.config.ollama_port == 0 &&
         result.config.llama.model_path.empty() && result.config.openclaw_path.empty()) {
         result.errors.push_back({0, "orchestration_agent=local needs ollama_port, llama_model_path or openclaw_path."});

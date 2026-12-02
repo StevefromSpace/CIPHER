@@ -5,6 +5,7 @@
 #include <fstream>
 #include <functional>
 #include <iostream>
+#include <set>
 #include <stdexcept>
 #include <string>
 
@@ -229,6 +230,20 @@ void test_audit_records_denial_and_execution_without_payload() {
     }
 }
 
+void test_session_tags_are_unique_across_registries() {
+    std::set<std::string> tags;
+    int calls = 0;
+    constexpr int kRegistries = 200;
+    for (int i = 0; i < kRegistries; ++i) {
+        cipher::ToolRegistry registry;
+        registry.register_tool(counting_tool("safe.op", cipher::RiskTier::Safe, calls));
+        registry.invoke("safe.op", "t", "");
+        const std::string id = registry.audit_log()[0].correlation_id;
+        tags.insert(id.substr(0, id.find('-')));
+    }
+    check(tags.size() == kRegistries, "session tag: unique per registry", "two registries shared a session tag");
+}
+
 void test_builtin_tools_registered_and_safe() {
     cipher::ToolRegistry registry;
     cipher::register_builtin_tools(registry);
@@ -318,6 +333,7 @@ int main() {
     test_dry_run_does_not_execute();
     test_failed_handler_is_distinct_from_denied();
     test_audit_records_denial_and_execution_without_payload();
+    test_session_tags_are_unique_across_registries();
     test_builtin_tools_registered_and_safe();
     test_memory_list_returns_ids_only();
     test_memory_list_missing_file_completes_empty();
