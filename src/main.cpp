@@ -13,6 +13,7 @@
 #include "cipher/orchestration/pipeline_roles.hpp"
 #include "cipher/orchestration/process_runner.hpp"
 #include "cipher/orchestration/job_commands.hpp"
+#include "cipher/notes.hpp"
 #include "cipher/ollama_backend.hpp"
 #include "cipher/openclaw_backend.hpp"
 #include "cipher/serve_mode.hpp"
@@ -222,6 +223,7 @@ int main(int argc, char** argv) {
     std::cout << "Type 'help' to begin. This build runs locally; `ask` needs ollama_port or llama_model_path in cipher.conf.\n\n";
 
     std::string input;
+    const cipher::NotesExporter notes(cfg.notes_dir);
     while (true) {
         std::cout << "CIPHER> ";
         if (!std::getline(std::cin, input)) {
@@ -235,6 +237,12 @@ int main(int argc, char** argv) {
         const cipher::MemoryCommandResult memory_reply = memory.execute(input);
         if (memory_reply.handled) {
             std::cout << memory_reply.text << '\n';
+            continue;
+        }
+
+        std::string note_reply;
+        if (cipher::handle_note_command(notes, input, note_reply)) {
+            std::cout << note_reply << '\n';
             continue;
         }
 

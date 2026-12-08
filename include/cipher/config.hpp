@@ -93,6 +93,7 @@ struct Config {
     std::string log_file;                    // Empty = stderr only
     std::string memory_file;                 // Empty = memory commands disabled
     std::string filesystem_read_root;        // Empty = filesystem.read not registered
+    std::string notes_dir;                   // Empty = notes export off; else folder for markdown notes (`note <text>`)
     std::string orchestration_dir;           // Empty = `job` commands disabled
     std::string orchestration_repo;          // Source repository for job worktrees
     std::string orchestration_base_sha;      // Full 40-hex commit job worktrees start from
