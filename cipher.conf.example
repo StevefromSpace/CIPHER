@@ -114,11 +114,16 @@ log_level = info
 # 127.0.0.1 and everything else (and any failure or cap) to the local backend.
 # Needs a local backend, frontier_port, frontier_model and the key in an environment
 # variable. Startup fails if any is missing. The key is never written here.
+#   frontier_transport             http (default) or claude_cli: run the local `claude -p` (no tools, no key,
+#                                  no frontier_port; frontier_model optional, passed as --model). Opt-in.
+#                                  NOTE: using a subscription plan via the CLI may be subject to provider
+#                                  terms; confirm before first live use.
 #   frontier_key_env               NAME of the env var holding the key (default: CIPHER_FRONTIER_API_KEY)
 #   frontier_max_requests_session  (default: 20)    frontier_max_requests_day  (default: 100)
 #   frontier_max_bytes_session     (default: 40000) frontier_max_bytes_day     (default: 200000)
 # ---------------------------------------------------------------------------
 # router = off
+# frontier_transport = http
 # frontier_port = 18080
 # frontier_model = your-model-name
 # frontier_key_env = CIPHER_FRONTIER_API_KEY

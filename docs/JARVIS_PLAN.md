@@ -48,6 +48,10 @@ are marked (as `source` in the serve protocol, per decision 26). Tool calls from
 any backend go through the existing permission tiers unchanged. Migration: when
 the local model is good enough, change the router default to local; no API change.
 
+### 4a. `claude` CLI transport (built, opt-in)
+
+`frontier_transport = claude_cli` (default `http`) makes the frontier call run the local `claude -p --tools "" --output-format json` through the existing process runner (hard timeout and tree kill, 64 KiB output cap) instead of a loopback proxy, so an existing Claude Code login can serve as the frontier model. It needs `router = on` and a local backend, but no `frontier_port` or key; `frontier_model` is optional and passed as `--model`. No tools are enabled and no permission flags are set. Caps, fallback to local and byte-count-only logging are the same as for `http`. Never exercised live: tests use a fake runner. Using a subscription plan through the `claude` CLI may be subject to the provider's terms; the owner must confirm they allow it before the first live use.
+
 ## 5. Risks
 
 - Plan usage spend: automated use burns a subscription quota or API budget. Hard request and byte caps, owner-set budget.

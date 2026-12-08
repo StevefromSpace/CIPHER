@@ -54,6 +54,7 @@ HttpResult frontier_loopback_transport(int port, const std::string& path, const 
 }
 
 std::string validate_frontier_config(const FrontierConfig& config) {
+    if (config.cli) return std::string();
     if (config.port < 1 || config.port > 65535) return "frontier port is not set.";
     if (config.model.empty()) return "frontier model is not set.";
     if (!is_header_safe(config.api_key)) return "frontier API key is missing or not a single printable token.";

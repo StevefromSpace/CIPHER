@@ -37,7 +37,7 @@ Response:
 |-------|-----------|------|------|
 | `id` | both | string | Chosen by the client, unique per request. Echoed in the response. **[built]** |
 | `session` | request | string | Stable per conversation. Keys in-process history (section 3). Optional, default `"default"`; empty string is `bad_request`. **[built]** |
-| `source` | response | string, optional | `"frontier"` only when the optional router (`router=on`) answered from the frontier model; absent for local replies. **[built]** |
+| `source` | response | string, optional | `"frontier"` only when the optional router (`router=on`) answered from the frontier model (loopback proxy, or the local `claude` CLI when `frontier_transport = claude_cli`); absent for local replies. **[built]** |
 | `topic` | request | string, optional | Tutor topic for the session, first 100 bytes, control characters become spaces. Non-string is `bad_request`. **[built]** |
 | `level` | request | string, optional | `beginner`, `intermediate` or `advanced`; anything else (including empty) is `bad_request`. **[built]** |
 | `text` | request | string | Non-blank UTF-8 prompt. Must be at most `max_prompt_bytes` (32768). **[built]** |
