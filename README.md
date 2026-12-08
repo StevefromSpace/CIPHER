@@ -40,6 +40,7 @@ Then edit `cipher.conf`. Available settings:
 |-------------|---------------------------------|---------|------------------------------------------|
 | `log_level` | `debug`, `info`, `warn`, `error`| `info`  | Minimum severity level to log            |
 | `log_file`  | any file path, or empty         | (empty) | Optional log file; empty = stderr only   |
+| `notes_dir` | any folder path, or empty      | (empty) | Folder for markdown notes (Obsidian-vault compatible); empty = off. `note <text>` writes one (secrets redacted, 64 KiB cap) |
 
 **Example cipher.conf:**
 ```
@@ -92,6 +93,8 @@ Run the program from the build directory:
 ```
 
 For a voice app, `cipher --serve` runs a JSON-lines loop on stdin/stdout instead of the REPL: send `{"id":"1","text":"hi"}`, get `{"id":"1","text":"...","status":"ok"}` (statuses: `ok`, `bad_request`, `too_long`, `busy`, `timeout`, `backend_unavailable`). Optional request fields `session`, `topic`, `level`; replies use a spoken tutor persona with bounded in-process history. Needs `ollama_port` or `llama_model_path` set, else every request answers `backend_unavailable`. Config keys: `ollama_model`, `serve_profile`, `tutor_max_turns`, `tutor_max_reply_bytes`, `tutor_timeout_seconds` (see `cipher.conf.example`). Optional router (off by default, `docs/JARVIS_PLAN.md` P1): `router=on` with `frontier_port`, `frontier_model`, `frontier_key_env` (NAME of the environment variable holding the key, default `CIPHER_FRONTIER_API_KEY`) and caps `frontier_max_requests_session`/`_day`, `frontier_max_bytes_session`/`_day`. Long, hard or tool-heavy requests go to an OpenAI-compatible proxy on 127.0.0.1; anything else, or any frontier failure or cap, stays local; such replies carry `"source":"frontier"`. Bad router config stops startup. Contract: `docs/CIPHER_API.md`. Handover notes: `docs/HANDOFF.md`.
+
+Browser dashboard (stdlib Python, loopback only): `python -m integrations.dashboard.server --cipher <path\to\cipher.exe> [--config <path\to\cipher.conf>] [--port 0]`, then open the printed `http://127.0.0.1:<port>/`.
 
 See `docs/DEVELOPMENT.md` for the full development workflow.
 

@@ -143,8 +143,14 @@ void persist(MemoryCommands* memory, const std::string& session, const char* fie
     memory->execute("remember " + key + " " + value);
 }
 
-// Applies topic/level from the request. Returns false when the request is malformed.
-bool update_state(ServeContext& ctx, const json& request, const std::string& session) {
+// Applies topic/level from the request to in-process state. Returns false when the request is malformed.
+// Memory writes are deferred to the caller (persist() before dispatch) so a request that is rejected later in
+// handle_line cannot write to the store.
+struct PendingPersist {
+    std::string topic, level;
+};
+
+bool update_state(ServeContext& ctx, const json& request, const std::string& session, PendingPersist& pending) {
     std::string topic, level;
     if (!optional_string(request, "topic", topic) || !optional_string(request, "level", level)) return false;
     if (!level.empty() && !is_tutor_level(level)) return false;
@@ -154,11 +160,11 @@ bool update_state(ServeContext& ctx, const json& request, const std::string& ses
     topic = single_line(topic);
     if (!topic.empty() && !is_blank(topic)) {
         state.topic = topic;
-        persist(ctx.options.memory, session, "topic", topic);
+        pending.topic = topic;
     }
     if (!level.empty()) {
         state.level = level;
-        persist(ctx.options.memory, session, "level", level);
+        pending.level = level;
     }
     return true;
 }
@@ -288,8 +294,9 @@ void handle_line(const std::string& line, ServeContext& ctx, std::ostream& out) 
     const bool has_id = request.is_object() && request.contains("id") && request["id"].is_string();
     const std::string id = has_id ? request["id"].get<std::string>() : std::string();
     std::string session = "default";
+    PendingPersist pending;
     if (!shaped || is_blank(request["text"].get<std::string>()) || !optional_string(request, "session", session) ||
-        session.empty() || !update_state(ctx, request, session)) {
+        session.empty() || !update_state(ctx, request, session, pending)) {
         write_line(out, id, kBadRequestText, "bad_request");
         return;
     }
@@ -322,6 +329,8 @@ void handle_line(const std::string& line, ServeContext& ctx, std::ostream& out) 
         write_line(out, id, kBusyText, "busy");
         return;
     }
+    persist(ctx.options.memory, session, "topic", pending.topic);  // only an accepted request may write
+    persist(ctx.options.memory, session, "level", pending.level);
     AssistantResponse response;
     if (!dispatch(ctx, id, backend_request, response)) {
         write_line(out, id, kCancelledText, "cancelled"); // never recorded in history

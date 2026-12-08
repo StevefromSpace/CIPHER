@@ -42,10 +42,10 @@
 //   frontier_key_env — NAME of the environment variable holding the key; never the key itself (default: CIPHER_FRONTIER_API_KEY)
 //   frontier_max_requests_session / _day — request caps, 1-1000000000 (default: 20 / 100)
 //   frontier_max_bytes_session / _day — bytes sent plus received caps, 1-1000000000 (default: 40000 / 200000)
-//   llama_context_tokens — llama.cpp context window, prompt + answer, 1-2147483647 (default: 4096)
+//   llama_context_tokens — llama.cpp context window, prompt + answer, 1-1048576 (default: 4096)
 //   llama_max_output_tokens — most tokens one answer may generate, 1-2147483647 and below
 //                      llama_context_tokens (default: 512)
-//   llama_temperature — sampling temperature, a finite number >= 0; 0 = greedy (default: 0.8)
+//   llama_temperature — sampling temperature, a number 0-5; 0 = greedy (default: 0.8)
 //
 // What is NOT stored here:
 //   Passwords, API keys, tokens, or any other secrets.  The example file
@@ -84,7 +84,7 @@ bool parse_log_level(const std::string& text, LogLevel& out) noexcept;
 struct LlamaCppConfig {
     std::string model_path;      // Empty = llama.cpp backend off
     int context_tokens{4096};    // prompt + answer must fit in this window
-    int max_output_tokens{512};  // generation stops here even without an end token
+    int max_output_tokens{512};  // generation stops here; must be < context_tokens (config rejects otherwise)
     float temperature{0.8f};     // 0 selects greedy (deterministic) decoding
 };
 
@@ -98,6 +98,7 @@ struct Config {
     std::string log_file;                    // Empty = stderr only
     std::string memory_file;                 // Empty = memory commands disabled
     std::string filesystem_read_root;        // Empty = filesystem.read not registered
+    std::string notes_dir;                   // Empty = notes export off; else folder for markdown notes (`note <text>`)
     std::string orchestration_dir;           // Empty = `job` commands disabled
     std::string orchestration_repo;          // Source repository for job worktrees
     std::string orchestration_base_sha;      // Full 40-hex commit job worktrees start from

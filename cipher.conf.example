@@ -203,3 +203,6 @@ log_level = info
 # Default: (none)
 # ---------------------------------------------------------------------------
 # memory_deny = share *
+
+# Folder for markdown notes (Obsidian vault compatible). Empty = notes off.
+# notes_dir = C:/Users/you/Notes/cipher

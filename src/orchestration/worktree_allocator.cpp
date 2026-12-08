@@ -43,7 +43,13 @@ WorktreeOutcome WorktreeAllocator::allocate(int issue_number) {
     std::ofstream out(record, std::ios::binary | std::ios::trunc);
     out << "issue=" << issue_number << '\n';
     out.close();
-    if (!out) throw std::runtime_error("worktree allocator: cannot write owner record " + record.string());
+    if (!out) {
+        // Without a record the directory would read as a conflict forever: take the fresh worktree back out.
+        std::error_code ignored;
+        fs::remove(record, ignored);
+        backend_.remove(directory, issue_number);
+        throw std::runtime_error("worktree allocator: cannot write owner record " + record.string());
+    }
     return WorktreeOutcome::Created;
 }
 

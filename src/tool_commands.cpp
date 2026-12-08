@@ -56,8 +56,8 @@ ToolCommands::ToolCommands(const std::string& memory_file_path, const std::strin
     if (!filesystem_root_path.empty()) {
         std::vector<std::string> private_files = other_private_files;
         if (!memory_file_path.empty()) {
+            // Save temp files (<memory>.tmp.<pid>.<n>) are denied by the filesystem tools' <private>.tmp* rule.
             private_files.push_back(memory_file_path);
-            private_files.push_back(memory_file_path + ".tmp");
         }
         register_filesystem_tools(registry_, filesystem_root_path, std::move(private_files));
     }

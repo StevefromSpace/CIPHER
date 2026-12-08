@@ -184,7 +184,8 @@ static void test_tutor_limits() {
           "serve_profile: default tutor, unknown rejected", "profile validation wrong");
     for (const char* bad : {"tutor_max_turns = 0\n", "tutor_max_turns = 21\n", "tutor_max_turns = x\n",
                             "tutor_max_reply_bytes = 49\n", "tutor_max_reply_bytes = 4001\n",
-                            "tutor_max_reply_bytes = 5 0\n"}) {
+                            "tutor_max_reply_bytes = 5 0\n", "tutor_max_turns = +5\n",
+                            "tutor_max_reply_bytes = +200\n", "tutor_max_turns = 5x\n"}) {
         const cipher::ConfigResult r = cipher::ConfigParser::load_from_string(bad);
         check(!r.ok(), std::string("tutor limits: rejects ") + bad, "expected an error");
     }
@@ -326,9 +327,9 @@ static void test_llama_settings_parse_valid_values() {
     }
 
     const cipher::ConfigResult max = cipher::ConfigParser::load_from_string(
-        "llama_context_tokens = 2147483647\nllama_max_output_tokens = 1\n");
-    check(max.ok() && max.config.llama.context_tokens == 2147483647 && max.config.llama.max_output_tokens == 1,
-          "llama token counts: accept 1 and the int32 maximum", "Expected the full int32 range");
+        "llama_context_tokens = 1048576\nllama_max_output_tokens = 1\n");
+    check(max.ok() && max.config.llama.context_tokens == 1048576 && max.config.llama.max_output_tokens == 1,
+          "llama token counts: accept 1 and the context maximum", "Expected the full range");
 }
 
 static void test_llama_output_must_fit_inside_context() {
@@ -358,13 +359,24 @@ static void test_llama_settings_reject_invalid_values() {
     }
 
     const char* bad_temps[] = {"", "-0.1", "-1", "nan", "NaN", "inf", "-inf", "infinity", "1e39", "0.8x",
-                               "0,8", "abc", ".", "1 2"};
+                               "0,8", "abc", ".", "1 2", "5.1", "100"};
     for (const char* text : bad_temps) {
         const cipher::ConfigResult r =
             cipher::ConfigParser::load_from_string(std::string("llama_temperature = ") + text + "\n");
         check(!r.ok() && r.errors[0].line == 1 && r.config.llama.temperature == 0.8f,
               std::string("llama_temperature: rejected '") + text + "'", "Expected an error on line 1 and defaults");
     }
+}
+
+static void test_llama_upper_bounds_and_directory_path() {
+    check(!cipher::ConfigParser::load_from_string("llama_context_tokens = 1048577\n").ok(),
+          "llama_context_tokens: above 1048576 rejected", "Expected an error");
+    check(cipher::ConfigParser::load_from_string("llama_context_tokens = 1048576\n").ok(),
+          "llama_context_tokens: 1048576 accepted", "Expected success");
+    check(cipher::ConfigParser::load_from_string("llama_temperature = 5\n").ok(),
+          "llama_temperature: 5 accepted", "Expected success");
+    const cipher::ConfigResult r = cipher::ConfigParser::load(".");
+    check(!r.ok(), "load: directory path is a config error", "Expected an error, got silent defaults");
 }
 
 static void test_model_tool_calls_defaults_off_and_parses_bool() {
@@ -608,6 +620,7 @@ int main() {
     test_llama_settings_parse_valid_values();
     test_llama_settings_reject_invalid_values();
     test_llama_output_must_fit_inside_context();
+    test_llama_upper_bounds_and_directory_path();
     test_model_tool_calls_defaults_off_and_parses_bool();
     test_serve_warmup();
     test_tutor_limits();
