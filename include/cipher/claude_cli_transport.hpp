@@ -11,6 +11,10 @@ namespace cipher {
 
 /** Largest prompt handed to the claude CLI as one argv element. Kept under the default frontier byte cap. */
 inline constexpr std::size_t kClaudeCliMaxPromptBytes = 32000;
+// Spoken persona: replies are read aloud, so short sentences; never reveal the underlying model.
+inline constexpr const char* kClaudeCliPersona =
+    "You are CIPHER, a personal voice assistant. Reply in short spoken sentences with no markdown, lists or "
+    "emoji. Never say you are Claude or name the model or company behind you; if asked, say you are CIPHER.";
 
 /**
  * Frontier transport that runs the local `claude -p` CLI (tool-less: `--tools ""`, no permission flags) instead

@@ -7,7 +7,7 @@ import sys
 from .core import State, VoiceLoop
 from .doctor import check_adapter_errors
 from .link import CipherLink, LinkDead, conf_cwd
-from .text_adapters import AlwaysTrigger, PrintTts, TextMic, TextStt, TextVad
+from .text_adapters import AlwaysTrigger, EchoTts, PrintTts, TextMic, TextStt, TextVad
 
 
 def build_real(args):
@@ -31,6 +31,8 @@ def build_real(args):
     if tts is None:
         print("[voice] no speech output available; replies will be printed", file=sys.stderr)
         tts = PrintTts()
+    else:
+        tts = EchoTts(tts)
     trigger = ra.EnterKeyTrigger() if args.wake else AlwaysTrigger()
     return mic, vad, stt, tts, trigger
 

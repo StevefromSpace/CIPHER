@@ -78,6 +78,10 @@ void test_argv_is_toolless_and_model_optional() {
           "cli: lean flags keep the call cheap (no user settings, MCP or skills)");
     check(!has(a, "--allowedTools") && !has(a, "--dangerously-skip-permissions") && !has(a, "--permission-mode"),
           "cli: no permission flags are ever set");
+    const auto persona = std::find(a.begin(), a.end(), "--system-prompt");
+    check(persona != a.end() && (persona + 1)->find("CIPHER") != std::string::npos &&
+              (persona + 1)->find("concise assistant") == std::string::npos,
+          "cli: persona is CIPHER, not a generic assistant");
     const auto model = std::find(a.begin(), a.end(), "--model");
     check(model != a.end() && *(model + 1) == "opus", "cli: frontier_model passed as --model");
     check(runner.timeout_seen == 12000, "cli: request timeout becomes the hard runner timeout", std::to_string(runner.timeout_seen));

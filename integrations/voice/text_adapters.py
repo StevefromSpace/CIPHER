@@ -58,6 +58,20 @@ class PrintTts:
         return False
 
 
+class EchoTts:
+    """Wraps a real TTS so the reply text is also printed (audio mode)."""
+
+    def __init__(self, inner, out=None):
+        self._inner, self._out = inner, out or sys.stdout
+
+    def speak(self, sentence: str) -> None:
+        print(f"CIPHER: {sentence}", file=self._out, flush=True)
+        self._inner.speak(sentence)
+
+    def __getattr__(self, name):  # stop, busy, last_error
+        return getattr(self._inner, name)
+
+
 class AlwaysTrigger:
     def fired(self) -> bool:
         return True
