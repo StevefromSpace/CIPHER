@@ -56,6 +56,9 @@ bool parse_token_count(const std::string& text, int& out) {
     return parse_positive_int(text, std::numeric_limits<std::int32_t>::max(), out);
 }
 
+constexpr int kMaxContextTokens = 1048576;
+constexpr float kMaxTemperature = 5.0f;
+
 // A finite, non-negative decimal such as "0.8"; "." is the separator whatever the system locale.
 bool parse_temperature(const std::string& text, float& out) {
     std::istringstream stream(text);
@@ -217,14 +220,7 @@ ConfigResult parse_lines(std::istream& stream) {
             const int lo = turns ? 1 : 50;
             const int hi = turns ? 20 : 4000;
             int n = 0;
-            try {
-                std::size_t used = 0;
-                n = std::stoi(value, &used);
-                if (used != value.size()) n = 0;
-            } catch (const std::exception&) {
-                n = 0;
-            }
-            if (n < lo || n > hi) {
+            if (!parse_positive_int(value, hi, n) || n < lo) {
                 result.errors.push_back({line_number, "Invalid " + key + " '" + value + "'. Use a number from " +
                                                           std::to_string(lo) + " to " + std::to_string(hi) + "."});
             } else {
@@ -280,8 +276,10 @@ ConfigResult parse_lines(std::istream& stream) {
 
         } else if (key == "llama_context_tokens" || key == "llama_max_output_tokens") {
             int tokens = 0;
-            if (!parse_token_count(value, tokens)) {
-                result.errors.push_back({line_number, "Invalid " + key + " '" + value + "'. Use a whole number from 1 to 2147483647."});
+            const bool is_context = key == "llama_context_tokens";
+            if (!parse_token_count(value, tokens) || (is_context && tokens > kMaxContextTokens)) {
+                result.errors.push_back({line_number, "Invalid " + key + " '" + value + "'. Use a whole number from 1 to " +
+                                                          (is_context ? "1048576." : "2147483647.")});
             } else if (key == "llama_context_tokens") {
                 result.config.llama.context_tokens = tokens;
             } else {
@@ -290,8 +288,8 @@ ConfigResult parse_lines(std::istream& stream) {
 
         } else if (key == "llama_temperature") {
             float temperature = 0.0f;
-            if (!parse_temperature(value, temperature)) {
-                result.errors.push_back({line_number, "Invalid llama_temperature '" + value + "'. Use a number of 0 or more, such as 0.8; 0 means greedy."});
+            if (!parse_temperature(value, temperature) || temperature > kMaxTemperature) {
+                result.errors.push_back({line_number, "Invalid llama_temperature '" + value + "'. Use a number from 0 to 5, such as 0.8; 0 means greedy."});
             } else {
                 result.config.llama.temperature = temperature;
             }
@@ -390,6 +388,11 @@ ConfigResult ConfigParser::load(const std::string& path) {
 
     if (!ec && !exists) {
         result.config = defaults();
+        return result;
+    }
+    if (!ec && std::filesystem::is_directory(path, ec)) {
+        result.config = defaults();
+        result.errors.push_back({0, "Configuration path '" + path + "' is a directory, not a file."});
         return result;
     }
 

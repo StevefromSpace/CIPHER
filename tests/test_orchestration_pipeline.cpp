@@ -5,10 +5,12 @@
 #include "cipher/orchestration/pipeline_roles.hpp"
 #include "cipher/orchestration/qa_profile.hpp"
 
+#include <algorithm>
 #include <chrono>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
+#include <sstream>
 #include <string>
 
 namespace {
@@ -61,7 +63,17 @@ public:
         if (sub == "rev-parse") r.stdout_text = head + "\n";
         else if (sub == "status") r.stdout_text = status_out;
         else if (sub == "push") { ++push_calls; r.exit_code = push_exit; }
-        else if (sub == "diff" && argv.size() > 5 && argv[5] == "--name-only") r.stdout_text = names;
+        else if (sub == "diff" && argv.size() > 5 && argv[5] == "--name-only") {
+            // Real git: with -z paths are raw and NUL-terminated; without it non-ASCII names are C-quoted ("\303...").
+            const bool nul = std::find(argv.begin(), argv.end(), "-z") != argv.end();
+            std::string out;
+            std::istringstream in(names);
+            for (std::string line; std::getline(in, line);) {
+                const bool ascii = std::all_of(line.begin(), line.end(), [](unsigned char c) { return c < 0x80; });
+                out += nul ? line + '\0' : (ascii ? line : "\"" + line + "\"") + '\n';
+            }
+            r.stdout_text = out;
+        }
         else if (sub == "diff") r.stdout_text = diff;
         return r;
     }
@@ -423,6 +435,12 @@ void test_review() {
         p.runner.names = std::string(path) + "\ntests/a.cpp\n";
         check(p.exec->run(Role::Reviewer, p.job).event.verdict == Verdict::NeedsHuman, path);
     }
+
+    // Non-ASCII file names: git would C-quote them without -z, hiding the protected prefix from the check.
+    Rig uni("rv3u");
+    uni.runner.names = ".github/\xc3\xa9.yml\ntests/a.cpp\n";
+    check(uni.exec->run(Role::Reviewer, uni.job).event.verdict == Verdict::NeedsHuman,
+          "non-ASCII path under a protected prefix is still NEEDS_HUMAN");
 
     Rig key("rv4");
     key.runner.names = "docs/x.md\n";

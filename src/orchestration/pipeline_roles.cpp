@@ -71,14 +71,13 @@ bool PipelineExecutor::head_matches(const JobRecord& job) {
 
 std::vector<std::string> PipelineExecutor::changed_files() {
     if (!is_full_sha(settings_.base_sha)) throw std::runtime_error("base_sha is not a full commit");
-    const ProcessResult diff = git({"diff", "--name-only", settings_.base_sha + "..HEAD"});
+    const ProcessResult diff = git({"diff", "--name-only", "-z", settings_.base_sha + "..HEAD"});
     if (diff.exit_code != 0) throw std::runtime_error("git diff failed");
     std::vector<std::string> files;
+    // -z: raw NUL-terminated paths (no C-quoting of non-ASCII names). Not trimmed: a name may carry spaces.
     std::istringstream in(diff.stdout_text);
-    for (std::string line; std::getline(in, line);) {
-        line = trim(line);
-        if (!line.empty()) files.push_back(line);
-    }
+    for (std::string name; std::getline(in, name, '\0');)
+        if (!name.empty()) files.push_back(name);
     return files;
 }
 
