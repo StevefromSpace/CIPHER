@@ -83,7 +83,7 @@ class EnergyVad:
 
 
 class FasterWhisperStt:
-    def __init__(self, model: str = "base.en", hotwords: Optional[str] = None, vad_filter: bool = False):
+    def __init__(self, model: str = "small.en", hotwords: Optional[str] = None, vad_filter: bool = False):
         """`model` is a faster-whisper model name (downloaded on first use) or a local model directory.
         `hotwords` (space-separated terms) and `vad_filter` are passed only if this faster-whisper accepts them.
         Hotwords without vad_filter can make Whisper invent the word in noise, so hotwords imply vad_filter."""
