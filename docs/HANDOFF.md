@@ -7,8 +7,8 @@ list of what is open. If it disagrees with code, the code wins; fix this file.
 ## 1. Repo state
 
 - Repo: `StevefromSpace/CIPHER`, default branch `main`.
-- Last verified `main` SHA: `1739130` (merge of PR #115, tool-loop detectors). Local
-  `scripts/verify.ps1` on it: 37/37 CTest passed, Windows Release, 2026-11-30.
+- Last verified `main` SHA: `ccad0aa` (merge of PR #137, claude CLI transport) plus the lean-flags/router PR. Local
+  `scripts/verify.ps1`: 40/40 CTest passed, Windows Release, 2026-12-08.
   Docs-only PRs may sit on top; check `git log origin/main` and
   `docs/PROJECT_STATE.md` section 1 for the newest verified SHA.
 - Released: tag `v1.0.0` only. No other tags or releases.
@@ -101,7 +101,7 @@ list of what is open. If it disagrees with code, the code wins; fix this file.
 
 ## 6b. Jarvis P1 router (frontier optional)
 
-`router=on` wraps the serve backend in `RouterBackend` (`src/router_backend.cpp`) and `FrontierBackend` (`src/frontier_backend.cpp`). Off by default; startup fails closed on bad config or a missing key env var. Verified with fake transports only: no live frontier call has ever been made. Limits: routing is keyword/length heuristics; request and byte counters are in memory (the day counter resets on a new day or restart, so a restart resets the day cap); the key goes in an `Authorization` header over loopback to a proxy the owner runs. Opt-in `frontier_transport = claude_cli` (`src/claude_cli_transport.cpp`) runs `claude -p --tools ""` via `SystemProcessRunner` instead of the proxy; fake-runner tests only, never run live. Using a subscription plan through the `claude` CLI may be subject to the provider's terms; the owner must confirm they allow it before the first live use. Owner still decides P2+ (`docs/JARVIS_PLAN.md`).
+`router=on` wraps the serve backend in `RouterBackend` (`src/router_backend.cpp`) and `FrontierBackend` (`src/frontier_backend.cpp`). Off by default; startup fails closed on bad config or a missing key env var. Verified with fake transports only: a live end-to-end call through the `claude` CLI worked on 2026-12-08 (`source: frontier`); see `docs/JARVIS_QUICKSTART.md`. The CLI transport passes lean flags (`--setting-sources "" --disable-slash-commands --strict-mcp-config --system-prompt ...`): without them each call loaded ~86K tokens ($0.69); with them ~7.7K tokens ($0.0015 on haiku). When the local model is down, the frontier answers every non-`local_only` request. Limits: routing is keyword/length heuristics; request and byte counters are in memory (the day counter resets on a new day or restart, so a restart resets the day cap); the key goes in an `Authorization` header over loopback to a proxy the owner runs. Opt-in `frontier_transport = claude_cli` (`src/claude_cli_transport.cpp`) runs `claude -p --tools ""` via `SystemProcessRunner` instead of the proxy; fake-runner tests only, never run live. Using a subscription plan through the `claude` CLI may be subject to the provider's terms; the owner must confirm they allow it before the first live use. Owner still decides P2+ (`docs/JARVIS_PLAN.md`).
 
 ## 7. Next actions
 
@@ -120,4 +120,4 @@ list of what is open. If it disagrees with code, the code wins; fix this file.
 6. Keep `docs/PROJECT_STATE.md` SHA and test count current after each merge.
 7. Voice assistant: concept only, not built, no owner approval implied:
    `docs/VOICE_CONCEPT.md`.
-8. Jarvis mode (DECISIONS 28): frontier-optional router, proposal only, no code, owner items in `docs/JARVIS_PLAN.md` section 6.
+8. Jarvis mode (DECISIONS 28): frontier-optional router (P1), notes export (P2), dashboard (P3) and the claude CLI transport are merged and working; voice (P4) is on hold. Owner items (provider terms for subscription CLI use, spend caps) in `docs/JARVIS_PLAN.md` section 6.
