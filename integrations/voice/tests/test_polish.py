@@ -84,3 +84,17 @@ class DoctorErrorsTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class EchoTtsTest(unittest.TestCase):
+    def test_prints_each_sentence_and_delegates(self):
+        import io
+        from integrations.voice.text_adapters import EchoTts
+        inner, out = FakeTts(), io.StringIO()
+        tts = EchoTts(inner, out)
+        tts.speak("Hello there.")
+        self.assertEqual(inner.spoken, ["Hello there."])
+        self.assertEqual(out.getvalue(), "CIPHER: Hello there." + chr(10))
+        tts.stop()
+        self.assertEqual(inner.stops, 1)
+        self.assertFalse(tts.busy())

@@ -120,4 +120,4 @@ list of what is open. If it disagrees with code, the code wins; fix this file.
 6. Keep `docs/PROJECT_STATE.md` SHA and test count current after each merge.
 7. Voice assistant: concept only, not built, no owner approval implied:
    `docs/VOICE_CONCEPT.md`.
-8. Jarvis mode (DECISIONS 28): frontier-optional router (P1), notes export (P2), dashboard (P3) and the claude CLI transport are merged and working; voice (P4) is on hold. Owner items (provider terms for subscription CLI use, spend caps) in `docs/JARVIS_PLAN.md` section 6.
+8. Jarvis mode (DECISIONS 28): frontier-optional router (P1), notes export (P2), dashboard (P3) and the claude CLI transport are merged and working; voice (P4) has a one-command launcher (`scripts/jarvis.bat`, PR feat/jarvis-launcher; audio path unverified on hardware). Owner items (provider terms for subscription CLI use, spend caps) in `docs/JARVIS_PLAN.md` section 6.
