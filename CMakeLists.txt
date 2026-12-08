@@ -75,8 +75,16 @@ else()
     target_compile_options(cipher_memory PRIVATE -Wall -Wextra -Wpedantic)
 endif()
 
+add_library(cipher_notes src/notes.cpp)
+target_include_directories(cipher_notes PUBLIC include)
+if(MSVC)
+    target_compile_options(cipher_notes PRIVATE /W4 /permissive-)
+else()
+    target_compile_options(cipher_notes PRIVATE -Wall -Wextra -Wpedantic)
+endif()
+
 # ---------------------------------------------------------------------------
-# cipher_memory_commands  â€”  REPL memory commands (remember/recall/forget)
+# cipher_memory_commands â€”  REPL memory commands (remember/recall/forget)
 # ---------------------------------------------------------------------------
 add_library(cipher_memory_commands
     src/memory_commands.cpp
@@ -247,7 +255,7 @@ endif()
 # cipher  â€”  main executable
 # ---------------------------------------------------------------------------
 add_executable(cipher src/main.cpp)
-target_link_libraries(cipher PRIVATE cipher_core cipher_config cipher_logger cipher_memory_commands cipher_tools cipher_ollama cipher_openclaw cipher_orchestration)
+target_link_libraries(cipher PRIVATE cipher_core cipher_config cipher_logger cipher_memory_commands cipher_tools cipher_ollama cipher_openclaw cipher_orchestration cipher_notes)
 if(CIPHER_WITH_LLAMA)
     target_link_libraries(cipher PRIVATE cipher_llama)
 endif()
@@ -276,6 +284,10 @@ if(BUILD_TESTING)
     add_executable(cipher_memory_tests tests/test_memory.cpp)
     target_link_libraries(cipher_memory_tests PRIVATE cipher_memory)
     add_test(NAME cipher_memory_tests COMMAND cipher_memory_tests)
+
+    add_executable(cipher_notes_tests tests/test_notes.cpp)
+    target_link_libraries(cipher_notes_tests PRIVATE cipher_notes)
+    add_test(NAME cipher_notes_tests COMMAND cipher_notes_tests)
 
     add_executable(cipher_memory_commands_tests tests/test_memory_commands.cpp)
     target_link_libraries(cipher_memory_commands_tests PRIVATE cipher_memory_commands)

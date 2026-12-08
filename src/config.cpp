@@ -171,6 +171,8 @@ ConfigResult parse_lines(std::istream& stream) {
             // Any non-empty string is accepted here. The tool checks the folder at call time.
             result.config.filesystem_read_root = value;
 
+        } else if (key == "notes_dir") {
+            result.config.notes_dir = value;
         } else if (key == "orchestration_dir") {
             result.config.orchestration_dir = value;
         } else if (key == "orchestration_repo") {
@@ -358,6 +360,7 @@ Config ConfigParser::defaults() noexcept {
     cfg.log_file  = "";
     cfg.memory_file = "";
     cfg.filesystem_read_root = "";
+    cfg.notes_dir = "";
     cfg.orchestration_dir = "";
     cfg.orchestration_qa = "check";
     cfg.orchestration_repo = "";
