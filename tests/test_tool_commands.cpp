@@ -229,15 +229,16 @@ int main() {
     }
 
     {
-        // Log and config files are passed in by main; the memory save file (<memory>.tmp) is derived.
+        // Log and config files are passed in by main; the memory save temp files (<memory>.tmp*) are derived.
         std::ofstream(dir / "cipher.log") << "SECRET-LOG-TEXT";
         std::ofstream(dir / "cipher.conf") << "SECRET-CONF-TEXT";
         std::ofstream(dir / "memory.jsonl.tmp") << "SECRET-TMP-TEXT";
+        std::ofstream(dir / "memory.jsonl.tmp.4242.7") << "SECRET-TMP-TEXT";  // per-process save temp name
         std::istringstream answers;
         std::ostringstream prompts;
         cipher::ToolCommands tools(memory_path, dir.string(), answers, prompts,
                                    {(dir / "cipher.log").string(), (dir / "cipher.conf").string()});
-        for (const char* name : {"cipher.log", "cipher.conf", "memory.jsonl.tmp"}) {
+        for (const char* name : {"cipher.log", "cipher.conf", "memory.jsonl.tmp", "memory.jsonl.tmp.4242.7"}) {
             const cipher::ToolCommandResult read = tools.execute(std::string("tool filesystem.read ") + name);
             check(contains(read.text, "Denied") && !contains(read.text, "SECRET-"),
                   std::string("privacy: filesystem.read cannot read ") + name, read.text);

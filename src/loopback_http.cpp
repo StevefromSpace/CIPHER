@@ -2,6 +2,8 @@
 
 #include <algorithm>
 #include <cctype>
+#include <chrono>
+#include <cmath>
 #include <cstdlib>
 #include <sstream>
 #include <vector>
@@ -25,12 +27,30 @@ namespace {
 
 constexpr const char* kLoopbackAddress = "127.0.0.1";
 constexpr std::size_t kReadChunkBytes = 8192;
+constexpr long kMinTimeoutMillis = 1;       // 0 would mean "block forever" on Windows.
+constexpr long kMaxTimeoutMillis = 600000;  // 10 minutes.
+
+using Clock = std::chrono::steady_clock;
+
+// Clamps to [kMinTimeoutMillis, kMaxTimeoutMillis]; returns false for NaN/inf.
+bool timeout_to_millis(double timeout_seconds, long& millis) {
+    if (!std::isfinite(timeout_seconds)) {
+        return false;
+    }
+    const double ms = std::clamp(timeout_seconds * 1000.0, static_cast<double>(kMinTimeoutMillis),
+                                 static_cast<double>(kMaxTimeoutMillis));
+    millis = static_cast<long>(ms);
+    return true;
+}
 
 #ifdef _WIN32
 using SocketHandle = SOCKET;
 constexpr SocketHandle kInvalidSocket = INVALID_SOCKET;
 
 void close_socket(SocketHandle sock) { closesocket(sock); }
+
+constexpr int kSendFlags = 0;
+void suppress_sigpipe(SocketHandle) {}
 
 bool is_timeout_error() { return WSAGetLastError() == WSAETIMEDOUT; }
 
@@ -43,9 +63,8 @@ bool ensure_winsock() {
     return initialized;
 }
 
-// shortcut: the timeout applies to each send/recv, not the whole request, so a slow trickle can exceed it; upgrade to a total deadline before any non-owner caller.
-void set_socket_timeouts(SocketHandle sock, double timeout_seconds) {
-    const DWORD millis = static_cast<DWORD>(timeout_seconds * 1000.0);
+void set_socket_timeouts(SocketHandle sock, long timeout_millis) {
+    const DWORD millis = static_cast<DWORD>(timeout_millis);
     setsockopt(sock, SOL_SOCKET, SO_RCVTIMEO, reinterpret_cast<const char*>(&millis), sizeof(millis));
     setsockopt(sock, SOL_SOCKET, SO_SNDTIMEO, reinterpret_cast<const char*>(&millis), sizeof(millis));
 }
@@ -59,11 +78,26 @@ bool is_timeout_error() { return errno == EAGAIN || errno == EWOULDBLOCK; }
 
 bool ensure_winsock() { return true; }
 
-// shortcut: the timeout applies to each send/recv, not the whole request, so a slow trickle can exceed it; upgrade to a total deadline before any non-owner caller.
-void set_socket_timeouts(SocketHandle sock, double timeout_seconds) {
+// A peer reset must surface as a send() error, not a process-killing SIGPIPE.
+#ifdef MSG_NOSIGNAL
+constexpr int kSendFlags = MSG_NOSIGNAL;
+#else
+constexpr int kSendFlags = 0;
+#endif
+
+void suppress_sigpipe(SocketHandle sock) {
+#ifdef SO_NOSIGPIPE
+    const int on = 1;
+    setsockopt(sock, SOL_SOCKET, SO_NOSIGPIPE, &on, sizeof(on));
+#else
+    (void)sock;
+#endif
+}
+
+void set_socket_timeouts(SocketHandle sock, long timeout_millis) {
     timeval tv{};
-    tv.tv_sec = static_cast<long>(timeout_seconds);
-    tv.tv_usec = static_cast<long>((timeout_seconds - static_cast<double>(tv.tv_sec)) * 1000000.0);
+    tv.tv_sec = timeout_millis / 1000;
+    tv.tv_usec = (timeout_millis % 1000) * 1000;
     setsockopt(sock, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
     setsockopt(sock, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof(tv));
 }
@@ -175,6 +209,16 @@ HttpResult loopback_http_request(
     const std::string& body,
     double timeout_seconds
 ) {
+    long timeout_millis = 0;
+    if (!timeout_to_millis(timeout_seconds, timeout_millis)) {
+        return make_failure(HttpOutcome::TransportFailed, "Timeout must be a finite number of seconds.");
+    }
+    // Total budget for send + receive; the per-call socket timeout is re-armed from it each iteration.
+    const auto deadline = Clock::now() + std::chrono::milliseconds(timeout_millis);
+    const auto remaining_millis = [&deadline] {
+        return std::chrono::duration_cast<std::chrono::milliseconds>(deadline - Clock::now()).count();
+    };
+
     if (!ensure_winsock()) {
         return make_failure(HttpOutcome::TransportFailed, "Socket subsystem failed to initialize.");
     }
@@ -184,7 +228,8 @@ HttpResult loopback_http_request(
         return make_failure(HttpOutcome::TransportFailed, "Could not create socket.");
     }
     // shortcut: connect uses the OS default timeout; loopback refusal returns immediately, upgrade if remote hosts are ever allowed.
-    set_socket_timeouts(sock, timeout_seconds);
+    suppress_sigpipe(sock);
+    set_socket_timeouts(sock, timeout_millis);
 
     sockaddr_in address{};
     address.sin_family = AF_INET;
@@ -207,7 +252,13 @@ HttpResult loopback_http_request(
 
     std::size_t sent = 0;
     while (sent < payload.size()) {
-        const int written = send(sock, payload.data() + sent, static_cast<int>(payload.size() - sent), 0);
+        const long left = static_cast<long>(remaining_millis());
+        if (left <= 0) {
+            close_socket(sock);
+            return make_failure(HttpOutcome::TimedOut, "Request timed out while sending.");
+        }
+        set_socket_timeouts(sock, left);
+        const int written = send(sock, payload.data() + sent, static_cast<int>(payload.size() - sent), kSendFlags);
         if (written <= 0) {
             const bool timed_out = is_timeout_error();
             close_socket(sock);
@@ -220,6 +271,12 @@ HttpResult loopback_http_request(
     std::string raw;
     std::vector<char> chunk(kReadChunkBytes);
     while (true) {
+        const long left = static_cast<long>(remaining_millis());
+        if (left <= 0) {
+            close_socket(sock);
+            return make_failure(HttpOutcome::TimedOut, "Request timed out while receiving.");
+        }
+        set_socket_timeouts(sock, left);
         const int received = recv(sock, chunk.data(), static_cast<int>(chunk.size()), 0);
         if (received == 0) {
             break;
