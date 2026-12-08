@@ -2,6 +2,16 @@
 
 Runs `cipher --serve` with the local `claude` CLI as the frontier model. No key, no proxy, no new dependency.
 
+## One command
+
+```
+scripts\jarvis.bat            # voice, push-to-talk off, piper voice if present
+scripts\jarvis.bat -Wake      # press Enter, then speak
+scripts\jarvis.bat -TextMode  # typed input, printed replies, no audio
+```
+
+Options: `-BuildDir <dir>` (default `%LOCALAPPDATA%\cipher-build-final`), `-SttModel` (default `small.en`). The script needs `claude` on PATH, creates `%USERPROFILE%\cipher-jarvis\cipher.conf` from the frontier-only preset below if missing, uses `%USERPROFILE%\cipher-jarvis\voices\en_US-lessac-medium.onnx` (Piper) when present, else Windows SAPI. Replies are printed as `CIPHER: <text>` as well as spoken. The frontier persona is CIPHER (short spoken sentences, never names the model). Not verified on live audio hardware.
+
 ## Config (`cipher.conf` in the folder you run from)
 
 ```
@@ -32,4 +42,4 @@ Expected: `{"id":"1","source":"frontier","status":"ok","text":"..."}`. Verified 
 
 ## Other pieces
 
-Dashboard: `python -m integrations.dashboard.server --cipher <cipher.exe> --config <cipher.conf> --port 0`. Notes: REPL `note <text>`. Voice is on hold.
+Dashboard: `python -m integrations.dashboard.server --cipher <cipher.exe> --config <cipher.conf> --port 0`. Notes: REPL `note <text>`. Voice: see One command above and `docs/VOICE_SETUP.md`.
