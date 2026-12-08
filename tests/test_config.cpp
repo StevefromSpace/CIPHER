@@ -369,11 +369,11 @@ static void test_llama_settings_reject_invalid_values() {
 }
 
 static void test_llama_upper_bounds_and_directory_path() {
-    check(!cipher::ConfigParser::load_from_string("llama_context_tokens = 1048577\n").ok(),
+    check(!cipher::ConfigParser::load_from_string("llama_context_tokens = 1048577\n").ok(),
           "llama_context_tokens: above 1048576 rejected", "Expected an error");
-    check(cipher::ConfigParser::load_from_string("llama_context_tokens = 1048576\n").ok(),
+    check(cipher::ConfigParser::load_from_string("llama_context_tokens = 1048576\n").ok(),
           "llama_context_tokens: 1048576 accepted", "Expected success");
-    check(cipher::ConfigParser::load_from_string("llama_temperature = 5\n").ok(),
+    check(cipher::ConfigParser::load_from_string("llama_temperature = 5\n").ok(),
           "llama_temperature: 5 accepted", "Expected success");
     const cipher::ConfigResult r = cipher::ConfigParser::load(".");
     check(!r.ok(), "load: directory path is a config error", "Expected an error, got silent defaults");
