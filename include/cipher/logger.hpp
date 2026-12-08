@@ -27,9 +27,8 @@
 //      to the logger.  That rule is documented here, but the code cannot
 //      enforce it automatically — it requires discipline from the caller.
 //
-//   5. The Logger is not thread-safe.  CIPHER is currently single-threaded
-//      so this is acceptable.  A future version should add a mutex if
-//      background threads are introduced.
+//   5. emit() is serialised by a mutex, so concurrent log calls are safe.
+//      The minimum level is fixed at construction.
 //
 // Typical usage:
 //   cipher::Logger log(cipher::LogLevel::INFO, "cipher.log");

@@ -116,3 +116,4 @@ list of what is open. If it disagrees with code, the code wins; fix this file.
 6. Keep `docs/PROJECT_STATE.md` SHA and test count current after each merge.
 7. Voice assistant: concept only, not built, no owner approval implied:
    `docs/VOICE_CONCEPT.md`.
+8. Jarvis mode (DECISIONS 28): frontier-optional router, proposal only, no code, owner items in `docs/JARVIS_PLAN.md` section 6.
