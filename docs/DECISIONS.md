@@ -22,6 +22,7 @@ For full architectural diagrams and long-term philosophical context, see [ARCHIT
 12. [Replaceable Assistant Capability Providers](#12-replaceable-assistant-capability-providers-assistant-interoperability-architecture-openclaw-dodaios-openvoiceos-leon)
 13. [Clean-Room Multi-Agent Source Intelligence Extraction](#13-clean-room-multi-agent-source-intelligence-extraction-risk-tiered-permission-policy-and-defense-in-depth-loopback-hardening)
 14. [Operation Hardening Gate: Comprehensive Multi-Agent Security Isolation and Zero-Trust Loopback Boundaries](#14-operation-hardening-gate-comprehensive-multi-agent-security-isolation-and-zero-trust-loopback-boundaries)
+28. [Local-first, frontier-optional (Jarvis mode)](#28-local-first-frontier-optional-jarvis-mode-owner-decision-proposal)
 
 ---
 
@@ -415,3 +416,16 @@ For full architectural diagrams and long-term philosophical context, see [ARCHIT
 - **Decision:** No rewrite of CIPHER from C++ to Rust. The core stays modern C++17, as decision 2 (Language Selection) requires.
 - **Rationale:** The Dec 18 handover deadline leaves no room for a rewrite. The project has working, verified code (v1.0.0, orchestration, `--serve`). AI inference runs in llama.cpp or Ollama outside CIPHER's code, so the implementation language does not change answer quality. The owner must be able to read and maintain the code (decision 9). A rewrite would be speculative architecture with no verified need.
 - **Revisit:** Only a small Rust component (for example a sandbox or process runner) behind a C ABI, and only after handover. That would need its own ADR and owner approval.
+
+---
+
+### 28. Local-first, frontier-optional (Jarvis mode) (Owner Decision, Proposal)
+
+- **Status:** Accepted as direction (2026-12-08, owner). No code yet. Plan in [JARVIS_PLAN.md](JARVIS_PLAN.md).
+- **Owner statement (2026-12-08):** "local-first is preferred but I am limited by my hardware so using claude model or openai model for now is okay, a jarvis but it will evolve to local as soon as I have money to upgrade".
+- **Decision:** Frontier models may be used at runtime as an optional backend chosen by a router: Claude through the `claude` CLI or a Codex plan, or an OpenAI-compatible loopback proxy. Off by default. The local model is always the offline fallback. CIPHER core, tests, and startup never require a frontier model.
+- **Supersedes:** the scope of decision 26 ("backup only after local failure") only where the owner enables router mode. With router mode off, decision 26 applies unchanged.
+- **Keeps:** no secrets in the repo or logs; loopback-only for CIPHER's own network use; hard budget and request caps; no live calls in CI; no new dependencies; the owner approves a budget before the first live use.
+- **Migration path:** as hardware improves, the router default flips to local with zero API change. Frontier becomes an opt-in extra, then can be removed.
+- **Still forbidden:** a frontier model as a hard startup or test dependency; on by default; secrets in `cipher.conf`, repo, or logs; logging prompt or reply text (byte counts only); direct non-loopback network calls from CIPHER core; unbounded spend; a frontier reply bypassing the tool permission tiers; live calls in CI; a new dependency to reach the provider.
+- **Consequence:** decisions 1 and 3 still hold: local remains the target and the always-available path. Code waits for the owner approvals listed in JARVIS_PLAN.md section 6.
