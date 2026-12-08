@@ -101,7 +101,7 @@ list of what is open. If it disagrees with code, the code wins; fix this file.
 
 ## 6b. Jarvis P1 router (frontier optional)
 
-`router=on` wraps the serve backend in `RouterBackend` (`src/router_backend.cpp`) and `FrontierBackend` (`src/frontier_backend.cpp`). Off by default; startup fails closed on bad config or a missing key env var. Verified with fake transports only: no live frontier call has ever been made. Limits: routing is keyword/length heuristics; request and byte counters are in memory (the day counter resets on a new day or restart, so a restart resets the day cap); the key goes in an `Authorization` header over loopback to a proxy the owner runs. Owner still decides P2+ (`docs/JARVIS_PLAN.md`).
+`router=on` wraps the serve backend in `RouterBackend` (`src/router_backend.cpp`) and `FrontierBackend` (`src/frontier_backend.cpp`). Off by default; startup fails closed on bad config or a missing key env var. Verified with fake transports only: no live frontier call has ever been made. Limits: routing is keyword/length heuristics; request and byte counters are in memory (the day counter resets on a new day or restart, so a restart resets the day cap); the key goes in an `Authorization` header over loopback to a proxy the owner runs. Opt-in `frontier_transport = claude_cli` (`src/claude_cli_transport.cpp`) runs `claude -p --tools ""` via `SystemProcessRunner` instead of the proxy; fake-runner tests only, never run live. Using a subscription plan through the `claude` CLI may be subject to the provider's terms; the owner must confirm they allow it before the first live use. Owner still decides P2+ (`docs/JARVIS_PLAN.md`).
 
 ## 7. Next actions
 

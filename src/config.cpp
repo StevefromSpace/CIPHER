@@ -275,6 +275,12 @@ ConfigResult parse_lines(std::istream& stream) {
                 result.config.router_on = value == "on";
             }
 
+        } else if (key == "frontier_transport") {
+            if (value != "http" && value != "claude_cli") {
+                result.errors.push_back({line_number, "Invalid frontier_transport '" + value + "'. Use http or claude_cli."});
+            } else {
+                result.config.frontier_transport = value;
+            }
         } else if (key == "frontier_port") {
             if (!parse_port(value, result.config.frontier_port)) {
                 result.errors.push_back({line_number, "Invalid frontier_port '" + value + "'. Use a number from 1 to 65535."});
@@ -356,7 +362,7 @@ ConfigResult parse_lines(std::istream& stream) {
 
     // Fail closed: the router must not start half configured, or without a local backend to fall back to.
     if (result.config.router_on) {
-        if (result.config.frontier_port == 0 || result.config.frontier_model.empty()) {
+        if (result.config.frontier_transport == "http" && (result.config.frontier_port == 0 || result.config.frontier_model.empty())) {
             result.errors.push_back({0, "router = on needs frontier_port and frontier_model."});
         }
         if (result.config.ollama_port == 0 && result.config.llama.model_path.empty() && result.config.openclaw_path.empty()) {

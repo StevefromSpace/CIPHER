@@ -184,7 +184,7 @@ endif()
 # cipher_ollama  â€”  loopback HTTP client, Ollama assistant backend, and `ask` command
 # ---------------------------------------------------------------------------
 add_library(cipher_ollama
-    src/loopback_http.cpp src/frontier_backend.cpp src/router_backend.cpp
+    src/loopback_http.cpp src/frontier_backend.cpp src/claude_cli_transport.cpp src/router_backend.cpp
     src/ollama_backend.cpp
     src/ask_commands.cpp
     src/model_tool_loop.cpp
@@ -195,7 +195,7 @@ target_include_directories(cipher_ollama PUBLIC include)
 # Vendored single header (nlohmann/json 3.11.3, MIT); SYSTEM keeps its warnings out of /W4.
 target_include_directories(cipher_ollama SYSTEM PRIVATE third_party)
 find_package(Threads REQUIRED) # serve mode reads stdin on a reader thread (cancel support)
-target_link_libraries(cipher_ollama PUBLIC cipher_assistant cipher_tools cipher_memory_commands Threads::Threads)
+target_link_libraries(cipher_ollama PUBLIC cipher_assistant cipher_tools cipher_memory_commands cipher_orchestration Threads::Threads)
 if(WIN32)
     target_link_libraries(cipher_ollama PRIVATE ws2_32)
 endif()
@@ -330,6 +330,11 @@ if(BUILD_TESTING)
     target_link_libraries(cipher_router_tests PRIVATE cipher_ollama cipher_config)
     target_include_directories(cipher_router_tests SYSTEM PRIVATE third_party)
     add_test(NAME cipher_router_tests COMMAND cipher_router_tests)
+
+    add_executable(cipher_claude_cli_transport_tests tests/test_claude_cli_transport.cpp)
+    target_link_libraries(cipher_claude_cli_transport_tests PRIVATE cipher_ollama cipher_orchestration cipher_config)
+    target_include_directories(cipher_claude_cli_transport_tests SYSTEM PRIVATE third_party)
+    add_test(NAME cipher_claude_cli_transport_tests COMMAND cipher_claude_cli_transport_tests)
 
     add_executable(cipher_ollama_tests tests/test_ollama_backend.cpp)
     target_link_libraries(cipher_ollama_tests PRIVATE cipher_ollama)
