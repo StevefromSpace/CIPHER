@@ -232,50 +232,58 @@ int main(int argc, char** argv) {
 
         input = cipher::strip_utf8_bom(input);
 
-        const cipher::MemoryCommandResult memory_reply = memory.execute(input);
-        if (memory_reply.handled) {
-            std::cout << memory_reply.text << '\n';
-            continue;
-        }
-
-        const cipher::ToolCommandResult tool_reply = tools.execute(input);
-        if (tool_reply.handled) {
-            std::cout << tool_reply.text << '\n';
-            continue;
-        }
-
-        if (jobs) {
-            const cipher::JobCommandResult job_reply = jobs->execute(input);
-            if (job_reply.handled) {
-                std::cout << job_reply.text << '\n';
+        try {
+            const cipher::MemoryCommandResult memory_reply = memory.execute(input);
+            if (memory_reply.handled) {
+                std::cout << memory_reply.text << '\n';
                 continue;
             }
-        }
 
-        const cipher::AskCommandResult ask_reply = ask.execute(input);
-        if (ask_reply.handled) {
-            if (!ask_reply.shared_memory_id.empty()) {
-                log.info("ask --memory: memory id '" + ask_reply.shared_memory_id + "' passed to the local backend");
+            const cipher::ToolCommandResult tool_reply = tools.execute(input);
+            if (tool_reply.handled) {
+                std::cout << tool_reply.text << '\n';
+                continue;
             }
-            std::cout << ask_reply.text << '\n';
-            continue;
-        }
 
-        const cipher::CommandResponse response = core.execute(input);
-        if (!response.text.empty()) {
-            std::cout << response.text << '\n';
-        }
-        // Same leading-whitespace trim as CipherCore, so the runtime line appears only for a bare `status`.
-        const std::size_t status_start = input.find_first_not_of(" \t\r\n");
-        if (status_start != std::string::npos && input.substr(status_start) == "status") {
-            std::cout << ask.runtime_status() << '\n';
-        }
-        if (!memory_reply.text.empty()) {
-            std::cout << memory_reply.text << '\n';
-        }
-        if (response.exit_requested) {
-            log.info("CIPHER session ended (user request)");
-            break;
+            if (jobs) {
+                const cipher::JobCommandResult job_reply = jobs->execute(input);
+                if (job_reply.handled) {
+                    std::cout << job_reply.text << '\n';
+                    continue;
+                }
+            }
+
+            const cipher::AskCommandResult ask_reply = ask.execute(input);
+            if (ask_reply.handled) {
+                if (!ask_reply.shared_memory_id.empty()) {
+                    log.info("ask --memory: memory id '" + ask_reply.shared_memory_id + "' passed to the local backend");
+                }
+                std::cout << ask_reply.text << '\n';
+                continue;
+            }
+
+            const cipher::CommandResponse response = core.execute(input);
+            if (!response.text.empty()) {
+                std::cout << response.text << '\n';
+            }
+            // Same leading-whitespace trim as CipherCore, so the runtime line appears only for a bare `status`.
+            const std::size_t status_start = input.find_first_not_of(" \t\r\n");
+            if (status_start != std::string::npos && input.substr(status_start) == "status") {
+                std::cout << ask.runtime_status() << '\n';
+            }
+            if (!memory_reply.text.empty()) {
+                std::cout << memory_reply.text << '\n';
+            }
+            if (response.exit_requested) {
+                log.info("CIPHER session ended (user request)");
+                break;
+            }
+        } catch (const std::exception& e) {
+            std::cout << "Error: command failed: " << e.what() << '\n';
+            log.error(std::string("REPL command failed: ") + e.what());
+        } catch (...) {
+            std::cout << "Error: command failed (unknown error).\n";
+            log.error("REPL command failed: unknown exception");
         }
     }
 

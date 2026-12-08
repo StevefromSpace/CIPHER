@@ -72,7 +72,7 @@ void test_empty_storage() {
     setup_temp();
     {
         std::ofstream f(TEMP_MEM_FILE);
-        // empty file
+        f << "\n  \n# only a comment\n";  // whitespace/comment-only file is still a clean empty store
     }
 
     cipher::MemoryStore store;
@@ -683,6 +683,72 @@ static void test_import_stops_at_cap_quickly() {
           "import: file exactly at the cap still loads", "at-cap load failed");
 }
 
+
+void test_durability_hardening() {
+    setup_temp();
+    {
+        std::ofstream f(TEMP_MEM_FILE, std::ios::binary | std::ios::trunc);  // zero bytes: a torn write, not an empty store
+    }
+    cipher::MemoryStore store;
+    store.set("keep", "kept");
+    auto res = store.load(TEMP_MEM_FILE);
+    check(!res.is_ok() && store.size() == 1, "durability: zero-byte memory file is a load error",
+          "zero-byte file loaded as a valid empty store");
+
+    cipher::MemoryStore capped;
+    std::string err;
+    check(capped.set("a", std::string(4096, 'x'), "general", &err), "durability: 4096-byte content is accepted", err);
+    err.clear();
+    check(!capped.set("b", std::string(4097, 'y'), "general", &err) && !err.empty() && !capped.has("b"),
+          "durability: 4097-byte content is rejected with an error", "oversized content accepted");
+    check(!capped.set("a", std::string(4097, 'z'), "general", &err) && capped.get("a")->content.size() == 4096,
+          "durability: oversized update is rejected and keeps old content", "oversized update accepted");
+
+    // Save must fail rather than write a file that load() would refuse.
+    cipher::MemoryStore big;
+    big.set_max_entries(100000);
+    for (int i = 0; i < 5000; ++i) {
+        std::string content(4000, 'a' + (i % 26));
+        content += std::to_string(i);
+        if (!big.set("k" + std::to_string(i), content)) break;
+    }
+    setup_temp();
+    auto saved = big.save(TEMP_MEM_FILE);
+    check(!saved.is_ok() && !std::filesystem::exists(TEMP_MEM_FILE),
+          "durability: save refuses a file over MAX_FILE_BYTES", "oversized save succeeded");
+
+    // Temp files are per process and cleaned up after a successful save.
+    cipher::MemoryStore small;
+    small.set("a", "b");
+    check(small.save(TEMP_MEM_FILE).is_ok() && small.save(TEMP_MEM_FILE).is_ok(), "durability: repeated save works", "save failed");
+    bool stray_tmp = false;
+    for (const auto& e : std::filesystem::directory_iterator(TEMP_TEST_DIR)) {
+        if (e.path().filename().string() != "cipher_memory.v1") stray_tmp = true;
+    }
+    check(!stray_tmp, "durability: no temp file left after save", "stray temp file");
+    check(!std::filesystem::exists(std::string(TEMP_MEM_FILE) + ".tmp"), "durability: no fixed .tmp name used", "fixed .tmp name used");
+
+    // Update of an existing id must not create a duplicate category+content pair.
+    cipher::MemoryStore dup;
+    dup.set("one", "alpha", "fact");
+    dup.set("two", "beta", "fact");
+    err.clear();
+    check(!dup.set("two", "alpha", "fact", &err) && !err.empty() && dup.get("two")->content == "beta",
+          "durability: updating an id into a duplicate is rejected", "duplicate via update accepted");
+
+    // Negative entry_count is invalid.
+    cipher::MemoryStore neg;
+    check(!neg.load_from_string("schema_version = 1\nentry_count = -1\n").is_ok(),
+          "durability: negative entry_count rejected", "negative entry_count accepted");
+
+    // Snippet cut must not split a UTF-8 codepoint (199 ASCII + 2-byte char straddles the 200-byte cut).
+    cipher::MemoryStore snip;
+    snip.set("u", std::string(199, 'a') + "\xC3\xA9" + "tail");
+    const std::string hit = cipher::search_memory_snippets(snip, "tail", 5, [](const cipher::MemoryEntry&) { return true; });
+    check(hit.find('\xC3') == std::string::npos, "durability: snippet cut is on a UTF-8 boundary", "split codepoint in snippet");
+    cleanup_temp();
+}
+
 int main() {
     std::cout << "Running CIPHER Memory Subsystem Test Suite...\n\n";
 
@@ -703,6 +769,7 @@ int main() {
     test_oversized_file_rejected();
     test_dedupe_and_entry_cap();
     test_import_stops_at_cap_quickly();
+    test_durability_hardening();
 #if !defined(_WIN32)
     test_inspection_failure_is_not_missing_file();
 #endif
