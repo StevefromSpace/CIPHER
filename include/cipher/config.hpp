@@ -37,6 +37,11 @@
 //   memory_deny — repeatable; a pattern that refuses memory actions, e.g. `share *` (default: none)
 //   llama_model_path — local .gguf file for the in-process llama.cpp backend; needs a
 //                      -DCIPHER_WITH_LLAMA=ON build and excludes ollama_port (default: empty = off)
+//   router — off or on; on adds the opt-in router that sends hard prompts to a loopback frontier proxy in `--serve` (default: off)
+//   frontier_port / frontier_model — loopback port and model name of the OpenAI-compatible proxy; both needed when router = on
+//   frontier_key_env — NAME of the environment variable holding the key; never the key itself (default: CIPHER_FRONTIER_API_KEY)
+//   frontier_max_requests_session / _day — request caps, 1-1000000000 (default: 20 / 100)
+//   frontier_max_bytes_session / _day — bytes sent plus received caps, 1-1000000000 (default: 40000 / 200000)
 //   llama_context_tokens — llama.cpp context window, prompt + answer, 1-1048576 (default: 4096)
 //   llama_max_output_tokens — most tokens one answer may generate, 1-2147483647 and below
 //                      llama_context_tokens (default: 512)
@@ -111,6 +116,14 @@ struct Config {
     int         tutor_max_reply_bytes = 600; // --serve: reply cap in bytes (50-4000)
     bool        serve_warmup = true;         // --serve: send one throwaway prompt at startup
     bool        model_tool_calls = false;    // Effective only when ollama_port is set
+    bool        router_on = false;           // router = on; needs frontier_port, frontier_model and a local backend
+    int         frontier_port = 0;           // loopback port of the frontier proxy; 0 = unset
+    std::string frontier_model;              // model name sent to the proxy
+    std::string frontier_key_env = "CIPHER_FRONTIER_API_KEY"; // env var NAME, never the key
+    int         frontier_max_requests_session = 20;
+    int         frontier_max_requests_day = 100;
+    int         frontier_max_bytes_session = 40000;
+    int         frontier_max_bytes_day = 200000;
     std::vector<std::string> memory_deny;    // Blacklist patterns for memory actions ("<action> <id>")
     LlamaCppConfig llama;                    // llama_* keys
 };

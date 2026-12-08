@@ -184,7 +184,7 @@ endif()
 # cipher_ollama  â€”  loopback HTTP client, Ollama assistant backend, and `ask` command
 # ---------------------------------------------------------------------------
 add_library(cipher_ollama
-    src/loopback_http.cpp
+    src/loopback_http.cpp src/frontier_backend.cpp src/router_backend.cpp
     src/ollama_backend.cpp
     src/ask_commands.cpp
     src/model_tool_loop.cpp
@@ -325,6 +325,11 @@ if(BUILD_TESTING)
     add_executable(cipher_openclaw_tests tests/test_openclaw_backend.cpp)
     target_link_libraries(cipher_openclaw_tests PRIVATE cipher_openclaw)
     add_test(NAME cipher_openclaw_tests COMMAND cipher_openclaw_tests)
+
+    add_executable(cipher_router_tests tests/test_router_backend.cpp)
+    target_link_libraries(cipher_router_tests PRIVATE cipher_ollama cipher_config)
+    target_include_directories(cipher_router_tests SYSTEM PRIVATE third_party)
+    add_test(NAME cipher_router_tests COMMAND cipher_router_tests)
 
     add_executable(cipher_ollama_tests tests/test_ollama_backend.cpp)
     target_link_libraries(cipher_ollama_tests PRIVATE cipher_ollama)

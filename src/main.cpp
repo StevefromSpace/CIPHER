@@ -1,6 +1,7 @@
 #include "cipher/ask_commands.hpp"
 #include "cipher/cipher_core.hpp"
 #include "cipher/config.hpp"
+#include "cipher/frontier_backend.hpp"
 #include "cipher/logger.hpp"
 #ifdef CIPHER_WITH_LLAMA
 #include "cipher/llama_backend.hpp"
@@ -16,6 +17,7 @@
 #include "cipher/notes.hpp"
 #include "cipher/ollama_backend.hpp"
 #include "cipher/openclaw_backend.hpp"
+#include "cipher/router_backend.hpp"
 #include "cipher/serve_mode.hpp"
 #include "cipher/tool_commands.hpp"
 #include "cipher/tool_registry.hpp"
@@ -172,7 +174,32 @@ int main(int argc, char** argv) {
         serve_options.max_reply_bytes = static_cast<std::size_t>(cfg.tutor_max_reply_bytes);
         serve_options.warmup = cfg.serve_warmup;
         serve_options.memory = &memory;
-        return cipher::run_serve(backend.get(), std::cin, std::cout, cfg.tutor_timeout_seconds, serve_options);
+        // Opt-in router (router = on): hard prompts may go to the loopback frontier proxy, everything else stays local.
+        // Config already guarantees port, model and a local backend; the key is checked here so startup fails closed.
+        std::unique_ptr<cipher::FrontierBackend> frontier;
+        std::unique_ptr<cipher::RouterBackend> router;
+        if (cfg.router_on) {
+            cipher::FrontierConfig frontier_config;
+            frontier_config.port = cfg.frontier_port;
+            frontier_config.model = cfg.frontier_model;
+            frontier_config.api_key = cipher::read_env_value(cfg.frontier_key_env);
+            frontier_config.limits = {static_cast<std::size_t>(cfg.frontier_max_requests_session),
+                                      static_cast<std::size_t>(cfg.frontier_max_requests_day),
+                                      static_cast<std::size_t>(cfg.frontier_max_bytes_session),
+                                      static_cast<std::size_t>(cfg.frontier_max_bytes_day)};
+            const std::string problem = cipher::validate_frontier_config(frontier_config);
+            if (!problem.empty()) {
+                std::cerr << "CIPHER: router = on, but " << problem << " Set the " << cfg.frontier_key_env
+                          << " environment variable or turn the router off.\n";
+                return 1;
+            }
+            frontier = std::make_unique<cipher::FrontierBackend>(
+                frontier_config, cipher::frontier_loopback_transport, [&log](const std::string& m) { log.info(m); });
+            router = std::make_unique<cipher::RouterBackend>(backend.get(), frontier.get(), true);
+            serve_options.allow_remote = true;
+            log.info("router on: frontier port " + std::to_string(cfg.frontier_port) + ", model " + cfg.frontier_model);
+        }
+        return cipher::run_serve(router ? static_cast<cipher::IAssistantBackend*>(router.get()) : backend.get(), std::cin, std::cout, cfg.tutor_timeout_seconds, serve_options);
     }
 
     // Orchestration jobs are opt-in: with no orchestration_dir the `job` commands fall through to the core.

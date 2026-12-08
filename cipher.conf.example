@@ -109,6 +109,21 @@ log_level = info
 # ollama_model = qwen2.5:3b
 
 # ---------------------------------------------------------------------------
+# Optional router for `cipher --serve` (Jarvis P1, docs/JARVIS_PLAN.md). Off by default.
+# router=on sends long, hard or tool-heavy requests to an OpenAI-compatible proxy on
+# 127.0.0.1 and everything else (and any failure or cap) to the local backend.
+# Needs a local backend, frontier_port, frontier_model and the key in an environment
+# variable. Startup fails if any is missing. The key is never written here.
+#   frontier_key_env               NAME of the env var holding the key (default: CIPHER_FRONTIER_API_KEY)
+#   frontier_max_requests_session  (default: 20)    frontier_max_requests_day  (default: 100)
+#   frontier_max_bytes_session     (default: 40000) frontier_max_bytes_day     (default: 200000)
+# ---------------------------------------------------------------------------
+# router = off
+# frontier_port = 18080
+# frontier_model = your-model-name
+# frontier_key_env = CIPHER_FRONTIER_API_KEY
+
+# ---------------------------------------------------------------------------
 # `cipher --serve` keys (JSON Lines mode for a voice app; see docs/CIPHER_API.md).
 # serve mode uses the same backend as `ask` (ollama_port or llama_model_path).
 #   serve_profile          persona: "tutor" or "assistant" (general voice assistant) (default: tutor)

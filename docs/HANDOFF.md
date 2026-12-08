@@ -99,6 +99,10 @@ list of what is open. If it disagrees with code, the code wins; fix this file.
 - POSIX process-tree termination is best effort (Issue #6).
 - Windows ACL-denial path for memory is unexercised.
 
+## 6b. Jarvis P1 router (frontier optional)
+
+`router=on` wraps the serve backend in `RouterBackend` (`src/router_backend.cpp`) and `FrontierBackend` (`src/frontier_backend.cpp`). Off by default; startup fails closed on bad config or a missing key env var. Verified with fake transports only: no live frontier call has ever been made. Limits: routing is keyword/length heuristics; request and byte counters are in memory (the day counter resets on a new day or restart, so a restart resets the day cap); the key goes in an `Authorization` header over loopback to a proxy the owner runs. Owner still decides P2+ (`docs/JARVIS_PLAN.md`).
+
 ## 7. Next actions
 
 1. Run a real `qwen2.5:3b` (and, once approved, a 7B) check of
