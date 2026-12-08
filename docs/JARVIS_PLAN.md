@@ -1,6 +1,6 @@
 # Jarvis Plan: Local-First, Frontier-Optional
 
-Status: proposal, no code. Owner decision 2026-12-08, recorded as
+Status: proposal; P3 (dashboard) built, other phases no code. Owner decision 2026-12-08, recorded as
 `docs/DECISIONS.md` section 28. Does not touch `docs/MODEL_PLAN.md`.
 
 ## 1. Goal
@@ -18,7 +18,7 @@ Each phase is its own issue, test first, scripted backends, no live call in CI.
 |-------|---------|-----------|
 | P1 | Router plus frontier backend. Default route is local. Budget cap. | Scripted-backend tests: routing rules, caps, fallback, secret hygiene. |
 | P2 | Notes export: plans and reports written as plain markdown files into a configurable vault folder. No Obsidian API. | Tests write to a temp dir; path validated; no write outside the folder. | **Status: implemented (`notes_dir`, `note <text>`, `src/notes.cpp`). Orchestration-result and tutor-summary hooks not yet wired.**
-| P3 | Static browser dashboard over a loopback HTTP wrapper of `cipher --serve`. No new dependencies. | Wrapper is a thin shell over the same JSON contract; binds `127.0.0.1` only. |
+| P3 | Static browser dashboard over a loopback HTTP wrapper of `cipher --serve`. No new dependencies. | Wrapper is a thin shell over the same JSON contract; binds `127.0.0.1` only. Built as `integrations/dashboard` (stdlib Python, no C++ listener). |
 | P4 | Resume voice: Kokoro TTS adapter added; Whisper STT already exists. | Adapter mock-first; no live model in CI. |
 
 ## 3. Mapping to existing components
