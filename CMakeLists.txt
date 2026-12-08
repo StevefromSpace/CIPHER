@@ -189,13 +189,14 @@ add_library(cipher_ollama
     src/ask_commands.cpp
     src/model_tool_loop.cpp
     src/serve_mode.cpp
+    src/jarvis_intents.cpp
     src/tutor.cpp
 )
 target_include_directories(cipher_ollama PUBLIC include)
 # Vendored single header (nlohmann/json 3.11.3, MIT); SYSTEM keeps its warnings out of /W4.
 target_include_directories(cipher_ollama SYSTEM PRIVATE third_party)
 find_package(Threads REQUIRED) # serve mode reads stdin on a reader thread (cancel support)
-target_link_libraries(cipher_ollama PUBLIC cipher_assistant cipher_tools cipher_memory_commands cipher_orchestration Threads::Threads)
+target_link_libraries(cipher_ollama PUBLIC cipher_assistant cipher_tools cipher_memory_commands cipher_notes cipher_orchestration Threads::Threads)
 if(WIN32)
     target_link_libraries(cipher_ollama PRIVATE ws2_32)
 endif()
@@ -348,6 +349,10 @@ if(BUILD_TESTING)
     target_link_libraries(cipher_serve_mode_tests PRIVATE cipher_ollama)
     target_include_directories(cipher_serve_mode_tests SYSTEM PRIVATE third_party)
     add_test(NAME cipher_serve_mode_tests COMMAND cipher_serve_mode_tests)
+    add_executable(cipher_jarvis_intents_tests tests/test_jarvis_intents.cpp)
+    target_link_libraries(cipher_jarvis_intents_tests PRIVATE cipher_ollama)
+    target_include_directories(cipher_jarvis_intents_tests SYSTEM PRIVATE third_party)
+    add_test(NAME cipher_jarvis_intents_tests COMMAND cipher_jarvis_intents_tests)
 
     add_executable(cipher_tutor_tests tests/test_tutor.cpp)
     target_link_libraries(cipher_tutor_tests PRIVATE cipher_ollama)

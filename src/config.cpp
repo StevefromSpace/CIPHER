@@ -261,6 +261,14 @@ ConfigResult parse_lines(std::istream& stream) {
                 result.config.serve_warmup = value == "true";
             }
 
+        } else if (key == "jarvis_abilities") {
+            if (value != "on" && value != "off") {
+                result.errors.push_back({line_number, "Invalid jarvis_abilities '" + value + "'. Use on or off."});
+            } else {
+                result.config.jarvis_abilities = value == "on";
+            }
+        } else if (key == "jarvis_files_dir") {
+            result.config.jarvis_files_dir = value;
         } else if (key == "model_tool_calls") {
             if (value != "true" && value != "false") {
                 result.errors.push_back({line_number, "Invalid model_tool_calls '" + value + "'. Use true or false."});

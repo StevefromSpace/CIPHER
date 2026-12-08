@@ -116,6 +116,8 @@ struct Config {
     int         tutor_max_turns = 6;        // --serve: history turns per session (1-20)
     int         tutor_max_reply_bytes = 600; // --serve: reply cap in bytes (50-4000)
     bool        serve_warmup = true;         // --serve: send one throwaway prompt at startup
+    bool        jarvis_abilities = false;    // --serve: local intents (time, memory, notes, read file)
+    std::string jarvis_files_dir;            // --serve: folder `read file` may read; empty = off
     bool        model_tool_calls = false;    // Effective only when ollama_port is set
     bool        router_on = false;           // router = on; needs frontier_port, frontier_model and a local backend
     std::string frontier_transport = "http"; // http or claude_cli
