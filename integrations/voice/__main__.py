@@ -10,6 +10,20 @@ from .link import CipherLink, LinkDead, conf_cwd
 from .text_adapters import AlwaysTrigger, EchoTts, PrintTts, TextMic, TextStt, TextVad
 
 
+DEFAULT_STT_MODEL = "small.en"  # tiny/base mishear short commands
+MIN_UTTERANCE_FRAMES = 6  # ~190 ms of speech; shorter blips are clicks/breaths, not commands
+PTT_BARGE_FRAMES = 8      # ~250 ms of sustained speech before push-to-talk interrupts a reply
+
+
+def make_safe_stream(stream):
+    """Re-wrap a text stream so unencodable characters become '?' instead of raising (cp1252 consoles)."""
+    try:
+        stream.reconfigure(errors="replace")
+    except (AttributeError, ValueError):
+        pass
+    return stream
+
+
 def build_real(args):
     """Returns (mic, vad, stt, tts, trigger); raises AdapterUnavailable if mic/VAD/STT can't be built."""
     from . import real_adapters as ra
@@ -55,19 +69,34 @@ def report_adapter_errors(stt, tts, write=print) -> None:
 
 def main(argv=None) -> int:
     p = argparse.ArgumentParser(prog="python -m integrations.voice")
-    p.add_argument("--cipher", required=True, help="path to the cipher executable")
+    p.add_argument("--cipher", help="path to the cipher executable")
     p.add_argument("--config", help="path to a file named exactly cipher.conf; cipher runs in its folder and reads it from there")
-    p.add_argument("--stt-model", default="base.en",
+    p.add_argument("--stt-model", default=DEFAULT_STT_MODEL,
                    help="faster-whisper model name (downloaded on first use) or a local model directory")
     p.add_argument("--text-mode", action="store_true", help="typed input, printed output; no audio libraries")
     p.add_argument("--wake", action="store_true",
                    help="push-to-talk: press Enter, then speak (real audio mode). Not a wake word")
+    p.add_argument("--selftest", action="store_true",
+                   help="record 3 s from the mic, print the peak level and what STT heard, then exit")
     p.add_argument("--piper-model", help="path to a Piper .onnx voice (optional)")
     args = p.parse_args(argv)
+    for stream in (sys.stdout, sys.stderr):
+        make_safe_stream(stream)
     if args.piper_model:
         args.piper_model = _existing_file_path(p, "--piper-model", args.piper_model)
     if args.config:
         args.config = _existing_file_path(p, "--config", args.config)
+
+    if args.selftest:
+        from .selftest import run_selftest
+        try:
+            mic, _vad, stt, _tts, _trigger = build_real(args)
+        except Exception as exc:
+            print(f"[voice] selftest cannot start: {exc}", file=sys.stderr)
+            return 2
+        return run_selftest(mic, stt, write=lambda m: print(m, file=sys.stderr))
+    if not args.cipher:
+        p.error("--cipher is required unless --selftest is given")
 
     parts = None
     if not args.text_mode:
@@ -75,6 +104,7 @@ def main(argv=None) -> int:
             parts = build_real(args)
         except Exception as exc:  # AdapterUnavailable, or any dependency failing at import/init
             print(f"[voice] audio unavailable ({exc}); falling back to text mode", file=sys.stderr)
+    real = parts is not None
     if parts is None:
         parts = (TextMic(), TextVad(), TextStt(), PrintTts(), AlwaysTrigger())
         print("[voice] text mode: type a line as 'speech'; ':q' to quit", file=sys.stderr)
@@ -86,7 +116,9 @@ def main(argv=None) -> int:
     except OSError as exc:
         print(f"[voice] cannot start cipher: {exc}", file=sys.stderr)
         return 2
-    loop = VoiceLoop(mic, vad, stt, tts, link, trigger, say=lambda m: print(m, file=sys.stderr),
+    loop = VoiceLoop(mic, vad, stt, tts, link, trigger,
+                     barge_frames=PTT_BARGE_FRAMES if args.wake else 2,
+                     min_utterance_frames=MIN_UTTERANCE_FRAMES if real else 0, say=lambda m: print(m, file=sys.stderr),
                      on_state=lambda s: print(f"[{s.value}]", file=sys.stderr) if s is not State.IDLE else None)
     try:
         loop.run()
