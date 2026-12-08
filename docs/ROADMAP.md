@@ -221,6 +221,10 @@ Text brain for the external voice tutor app Synora (`cipher --serve`, JSON Lines
 
 Handover: `docs/HANDOFF.md`.
 
+### Jarvis mode: local-first, frontier-optional (proposal, no code)
+
+Owner decision 2026-12-08 (DECISIONS 28): an optional router may use Claude or an OpenAI-compatible model at runtime, off by default, local always the fallback. Phases P1-P4 in `docs/JARVIS_PLAN.md`.
+
 ### Later: voice, interfaces, planning, learning, and self-improvement
 
 Each capability should be introduced behind tests, narrow permissions, observable behavior, and recovery paths. Model training and self-upgrading are advanced milestones, not prerequisites for a useful first version.
