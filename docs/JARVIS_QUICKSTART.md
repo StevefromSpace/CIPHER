@@ -34,6 +34,17 @@ printf '{"id":"1","session":"s","text":"hello, who are you?"}\n' | cipher --serv
 
 Expected: `{"id":"1","source":"frontier","status":"ok","text":"..."}`. Verified live on 2026-12-08.
 
+## What you can say (abilities, on by default in the launcher preset)
+
+Handled locally, no model call, `jarvis_abilities=on`:
+
+- "what time is it" / "what's the date"
+- "remember that <fact>", "what do you remember about <word>", "forget <word>" (stored in `memory.txt`; `memory_deny=share *` keeps memories off the frontier)
+- "take a note <text>", "read my notes about <word>" (notes folder, secrets redacted)
+- "read file <name>" (read-only, only inside `%USERPROFILE%\cipher-jarvisiles`, 64 KiB cap)
+
+Anything else goes to the model. Commands match fixed starting phrases, so rephrase if it falls through to the model. It cannot run commands, write files, browse, or control the computer. These are not built and need an owner permission design.
+
 ## Cost and limits
 
 - Lean CLI flags are always passed. Measured: default call 86K tokens, $0.69; lean call on haiku 7.7K tokens, $0.0015.
