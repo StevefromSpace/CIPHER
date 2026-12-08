@@ -7,6 +7,7 @@
 
 #include <cctype>
 #include <fstream>
+#include <memory>
 #include <sstream>
 #include <stdexcept>
 
@@ -131,12 +132,21 @@ RoleResult ImplementationExecutor::execute_implementation() {
         return RoleResult{Event{EventKind::ImplementationFailed}, family};
     };
 
-    if (allocator_.allocate(settings_.issue_number) == WorktreeOutcome::Conflict)
-        return {Event{EventKind::Blocked}, family};
-    const std::filesystem::path root = allocator_.path_for(settings_.issue_number);
-    WorktreeTools tools(root, runner_, settings_.git_executable, settings_.commands,
-                       settings_.write_policy == WritePolicy::DocsOnly ? default_docs_only_policy()
-                                                                       : default_worktree_policy());
+    // The execution is already charged and flagged in flight: a throw here would escape past the orchestrator
+    // with the flag still set, so setup failures must become a normal ImplementationFailed.
+    std::filesystem::path root;
+    std::unique_ptr<WorktreeTools> tools_holder;
+    try {
+        if (allocator_.allocate(settings_.issue_number) == WorktreeOutcome::Conflict)
+            return {Event{EventKind::Blocked}, family};
+        root = allocator_.path_for(settings_.issue_number);
+        tools_holder = std::make_unique<WorktreeTools>(
+            root, runner_, settings_.git_executable, settings_.commands,
+            settings_.write_policy == WritePolicy::DocsOnly ? default_docs_only_policy() : default_worktree_policy());
+    } catch (const std::exception& error) {
+        return failed(std::string("worktree setup error: ") + error.what(), nullptr);
+    }
+    WorktreeTools& tools = *tools_holder;
 
     std::vector<ToolTurn> transcript;
     std::string summary;
@@ -181,9 +191,10 @@ RoleResult ImplementationExecutor::execute_implementation() {
         for (std::string name; std::getline(list, name, '\0');)
             if (!path_in_write_scope(settings_.write_policy, name)) out_of_scope += " " + name;
         if (!out_of_scope.empty()) return failed("out-of-scope paths changed:" + out_of_scope, &tools);
-        // --no-verify/no signing: a repository hook or signing prompt must not run on behalf of the model.
+        // --no-verify skips only pre-commit/commit-msg; the empty hooksPath disables prepare-commit-msg/post-commit
+        // too, and no signing: a repository hook or signing prompt must not run on behalf of the model.
         if (git({"-c", "user.name=CIPHER", "-c", "user.email=cipher@localhost", "-c", "commit.gpgsign=false",
-                 "commit", "--no-verify", "-q", "-m", "cipher: implementation for issue " +
+                 "-c", "core.hooksPath=", "commit", "--no-verify", "-q", "-m", "cipher: implementation for issue " +
                  std::to_string(settings_.issue_number)}).exit_code != 0)
             return failed("git commit failed", &tools);
         ProcessResult head = git({"rev-parse", "HEAD"});
