@@ -42,6 +42,21 @@ def is_stop_phrase(text: str) -> bool:
     return " ".join(_NON_WORD.sub("", text.lower()).split()) in STOP_PHRASES
 
 
+# STT hallucinations on noise/silence. Compared after lower-casing and dropping punctuation.
+NOISE_WORDS = frozenset({"you", "uh", "um", "umm", "hmm", "mm", "ah", "oh", "the", "blank audio", "silence",
+                         "music", "noise"})
+
+
+def is_noise_transcript(text: str) -> bool:
+    """True for empty text or text made only of filler/hallucinated words ("you", "uh", "[BLANK_AUDIO]")."""
+    words = " ".join(re.sub(r"[^\w\s]|_", " ", text.lower()).split())
+    if not words:
+        return True
+    if words in NOISE_WORDS:
+        return True
+    return all(w in NOISE_WORDS for w in words.split()) and len(words.split()) <= 3
+
+
 _SENTENCE_END = re.compile(r"(?<=[.!?…])\s+|\n+")
 _MARKUP = re.compile(r"[*`#_>]+")
 
@@ -83,13 +98,14 @@ class EchoGuard:
 class VoiceLoop:
     def __init__(self, mic, vad, stt, tts, link, trigger, *, guard: Optional[EchoGuard] = None,
                  session: str = "voice", poll_s: float = 0.05, end_silence_frames: int = 1,
-                 barge_frames: int = 2, listen_timeout_frames: int = 400,
+                 barge_frames: int = 2, min_utterance_frames: int = 0, listen_timeout_frames: int = 400,
                  max_utterance_frames: int = 940,  # ~30 s at 32 ms frames; caps one endless utterance
                  on_state: Optional[Callable[[State], None]] = None, say: Optional[Callable[[str], None]] = None):
         self.mic, self.vad, self.stt, self.tts, self.link, self.trigger = mic, vad, stt, tts, link, trigger
         self.guard = guard or EchoGuard()
         self.session, self.poll_s = session, poll_s
         self.end_silence_frames, self.barge_frames = end_silence_frames, barge_frames
+        self.min_utterance_frames = min_utterance_frames
         self.listen_timeout_frames = listen_timeout_frames
         self.max_utterance_frames = max_utterance_frames
         self._on_state = on_state
@@ -159,13 +175,19 @@ class VoiceLoop:
 
     def _finish_utterance(self) -> None:
         frames, self._buf, self._heard = self._buf, [], False
+        if len(frames) < self.min_utterance_frames:
+            self._say(f"[ignored: only {len(frames)} frames of speech]")
+            self._to(State.IDLE)
+            return
         try:
             text = self.stt.transcribe(frames).strip()
         except Exception as exc:  # STT is a plug-in; never kill the loop
             self._say(f"[stt failed: {_describe(exc)}]")
             text = ""
         self._say(f"[heard: {text!r}]" if text else f"[heard nothing from {len(frames)} frames]")
-        if not text:
+        if is_noise_transcript(text) and not is_stop_phrase(text):
+            if text:
+                self._say(f"[ignored noise-like transcript: {text!r}]")
             self._to(State.IDLE)
             return
         if is_stop_phrase(text):  # fast path: never reaches the model
