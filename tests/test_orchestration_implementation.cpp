@@ -510,6 +510,64 @@ void test_readonly() {
     fs::remove_all(f.base);
 }
 
+class ThrowingBackend final : public WorktreeBackend {
+public:
+    void add(const fs::path&, int) override { throw std::runtime_error("worktree add failed"); }
+    void remove(const fs::path&, int) override {}
+};
+
+// M1: a worktree failure after the execution charge must become a normal failure, not an escaping exception that
+// leaves the job flagged in-flight.
+void test_worktree_failure_is_a_failed_execution() {
+    const fs::path base = fresh_base("wtfail");
+    ThrowingBackend backend;
+    WorktreeAllocator allocator(base / "worktrees", backend);
+    SystemProcessRunner runner{1 << 20};
+    Escalator fallback;
+    ScriptedAgent agent;
+    ImplementationSettings s;
+    s.issue_number = 31;
+    s.task = "x";
+    s.git_executable = resolve_executable_on_path("git");
+    s.model_family = "fake";
+    ImplementationExecutor executor(s, allocator, runner, agent, fallback);
+
+    JobRecord record;
+    record.state = State::Implementation;
+    check(executor.run(Role::Implementation, record).event.kind == EventKind::ImplementationFailed && agent.calls == 0,
+          "wt-fail: allocation failure is ImplementationFailed, not an exception");
+
+    FileJobStore store(base / "jobs");
+    Orchestrator job(31, IssueFacts{}, executor, store, Policy{});
+    job.start();
+    bool threw = false;
+    try {
+        job.advance();
+    } catch (const std::exception&) {
+        threw = true;
+    }
+    check(!threw && !job.job().execution_in_flight && job.job().implementation_executions == 1,
+          "wt-fail: job is not left in-flight after an allocation failure");
+    fs::remove_all(base);
+}
+
+// L1: --no-verify skips pre-commit/commit-msg only; post-commit and prepare-commit-msg still run unless hooks are off.
+void test_commit_runs_no_hooks() {
+    Fixture f("hooks");
+    const fs::path hook = f.base / "repo" / ".git" / "hooks" / "post-commit";
+    const std::string marker = (f.base / "hook-ran.txt").generic_string();
+    std::ofstream(hook, std::ios::binary) << "#!/bin/sh\necho ran > \"" << marker << "\"\n";
+    Escalator fallback;
+    ScriptedAgent agent = doc_agent();
+    ImplementationExecutor executor(settings(f, 32), *f.allocator, f.runner, agent, fallback);
+    JobRecord record;
+    record.state = State::Implementation;
+    check(executor.run(Role::Implementation, record).event.kind == EventKind::ImplementationComplete,
+          "hooks: commit still succeeds");
+    check(!fs::exists(f.base / "hook-ran.txt"), "hooks: a repository post-commit hook does not run");
+    fs::remove_all(f.base);
+}
+
 }  // namespace
 
 void test_scope_postcheck() {
@@ -559,6 +617,8 @@ int main() {
     test_failures();
     test_docs_policy();
     test_scope_postcheck();
+    test_worktree_failure_is_a_failed_execution();
+    test_commit_runs_no_hooks();
     std::cout << (failures == 0 ? "ALL PASSED\n" : "FAILURES\n");
     return failures == 0 ? 0 : 1;
 }

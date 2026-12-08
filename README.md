@@ -40,6 +40,7 @@ Then edit `cipher.conf`. Available settings:
 |-------------|---------------------------------|---------|------------------------------------------|
 | `log_level` | `debug`, `info`, `warn`, `error`| `info`  | Minimum severity level to log            |
 | `log_file`  | any file path, or empty         | (empty) | Optional log file; empty = stderr only   |
+| `notes_dir` | any folder path, or empty      | (empty) | Folder for markdown notes (Obsidian-vault compatible); empty = off. `note <text>` writes one (secrets redacted, 64 KiB cap) |
 
 **Example cipher.conf:**
 ```

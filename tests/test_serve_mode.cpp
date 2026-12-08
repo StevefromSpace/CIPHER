@@ -1,9 +1,11 @@
+#include "cipher/memory_commands.hpp"
 #include "cipher/serve_mode.hpp"
 
 #include <nlohmann/json.hpp>
 
 #include <chrono>
 #include <condition_variable>
+#include <filesystem>
 #include <iostream>
 #include <mutex>
 #include <thread>
@@ -368,7 +370,34 @@ void test_stale_cancel_does_not_hit_later_request() {
 
 } // namespace
 
+// L5: a rejected request must not write tutor_<session>_* keys into the memory store.
+void test_rejected_requests_do_not_persist_state() {
+    const auto file = std::filesystem::temp_directory_path() / "cipher_serve_persist_test.json";
+    std::filesystem::remove(file);
+    cipher::MemoryCommands memory(file.string());
+    memory.open();
+    cipher::ServeOptions options;
+    options.memory = &memory;
+    const auto recalled = [&](const char* key) { return memory.execute(std::string("recall ") + key).text; };
+    const auto stored = [&](const char* key) { return recalled(key).find("No memory with id") == std::string::npos; };
+
+    ScriptedBackend backend;
+    const std::string big(cipher::ContextBudget{}.max_prompt_bytes + 1, 'a');
+    serve(&backend, "{\"id\":\"1\",\"session\":\"s1\",\"topic\":\"loops\",\"level\":\"beginner\",\"text\":\"" + big + "\"}\n",
+          nullptr, options);
+    serve(nullptr, "{\"id\":\"2\",\"session\":\"s2\",\"topic\":\"loops\",\"text\":\"hi\"}\n", nullptr, options);
+    check(!stored("tutor_s1_topic") && !stored("tutor_s1_level") && !stored("tutor_s2_topic"),
+          "persist: too_long and backend_unavailable requests write nothing", recalled("tutor_s1_topic"));
+
+    serve(&backend, "{\"id\":\"3\",\"session\":\"s3\",\"topic\":\"loops\",\"level\":\"beginner\",\"text\":\"hi\"}\n",
+          nullptr, options);
+    check(stored("tutor_s3_topic") && stored("tutor_s3_level") && backend.dispatches == 1,
+          "persist: an accepted request still persists topic and level", recalled("tutor_s3_topic"));
+    std::filesystem::remove(file);
+}
+
 int main() {
+    test_rejected_requests_do_not_persist_state();
     test_ok_reply_echoes_id();
     test_bad_requests_never_dispatch_or_crash();
     test_blank_lines_are_skipped_and_loop_continues();
