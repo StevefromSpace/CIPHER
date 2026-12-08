@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CIPHER dashboard</title>
+<style>
+body{font:16px/1.4 system-ui,sans-serif;margin:0;background:#14161a;color:#e8e8e8;display:flex;flex-direction:column;height:100vh}
+header{padding:.6rem 1rem;background:#1d2026;font-weight:600}
+#log{flex:1;overflow-y:auto;padding:1rem;display:flex;flex-direction:column;gap:.6rem}
+.msg{max-width:46rem;padding:.5rem .8rem;border-radius:.5rem;white-space:pre-wrap;overflow-wrap:anywhere}
+.user{align-self:flex-end;background:#2b4a7a}
+.bot{align-self:flex-start;background:#262a32}
+.meta{display:block;margin-top:.3rem;font-size:.8rem;color:#a9b0bb}
+.bad{border-left:4px solid #d9534f}
+form{display:flex;gap:.5rem;padding:.6rem 1rem;background:#1d2026}
+input{flex:1;padding:.5rem;font:inherit;background:#0f1114;color:inherit;border:1px solid #3a3f4a;border-radius:.3rem}
+button{padding:.5rem 1rem;font:inherit;cursor:pointer}
+button:disabled{opacity:.5;cursor:default}
+:focus-visible{outline:2px solid #6aa9ff}
+</style>
+</head>
+<body>
+<header>CIPHER <span id="state" role="status" aria-live="polite"></span></header>
+<main id="log" aria-live="polite"></main>
+<form id="f">
+<input id="t" autocomplete="off" aria-label="Message" placeholder="Ask CIPHER" maxlength="8000" autofocus>
+<button id="send" type="submit">Send</button>
+<button id="cancel" type="button" disabled>Cancel</button>
+</form>
+<script>
+"use strict";
+// History lives only in this page (and in cipher's own bounded session); nothing is stored.
+const log = document.getElementById("log"), input = document.getElementById("t");
+const send = document.getElementById("send"), cancel = document.getElementById("cancel");
+const state = document.getElementById("state");
+const session = "web" + Math.random().toString(36).slice(2, 10);
+let n = 0, current = null;
+
+function add(cls, text, meta) {
+  const d = document.createElement("div");
+  d.className = "msg " + cls;
+  d.appendChild(document.createTextNode(text));
+  if (meta) {
+    const m = document.createElement("span");
+    m.className = "meta";
+    m.textContent = meta;
+    d.appendChild(m);
+  }
+  log.appendChild(d);
+  log.scrollTop = log.scrollHeight;
+}
+
+function post(path, obj) {
+  return fetch(path, {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(obj)});
+}
+
+function busy(on) {
+  send.disabled = on;
+  cancel.disabled = !on;
+  state.textContent = on ? "thinking..." : "";
+}
+
+document.getElementById("f").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const text = input.value.trim();
+  if (!text || current) return;
+  input.value = "";
+  const id = "r" + (++n) + "-" + Math.random().toString(36).slice(2, 8);
+  current = id;
+  add("user", text);
+  busy(true);
+  try {
+    const r = await post("/api/ask", {id, session, text});
+    const b = await r.json();
+    if (typeof b.text !== "string") throw new Error(b.error || ("HTTP " + r.status));
+    const meta = ["status: " + b.status];
+    if (b.source) meta.push("source: " + b.source);
+    if (b.notes_saved) meta.push("notes saved: " + b.notes_saved);
+    add(b.status === "ok" ? "bot" : "bot bad", b.text, meta.join(" | "));
+  } catch (err) {
+    add("bot bad", "Request failed: " + err.message, "status: error");
+  } finally {
+    current = null;
+    busy(false);
+    input.focus();
+  }
+});
+
+cancel.addEventListener("click", () => {
+  if (current) post("/api/cancel", {id: current}).catch(() => {});
+});
+</script>
+</body>
+</html>
