@@ -7,8 +7,8 @@ list of what is open. If it disagrees with code, the code wins; fix this file.
 ## 1. Repo state
 
 - Repo: `StevefromSpace/CIPHER`, default branch `main`.
-- Last verified `main` SHA: `ccad0aa` (merge of PR #137, claude CLI transport) plus the lean-flags/router PR. Local
-  `scripts/verify.ps1`: 40/40 CTest passed, Windows Release, 2026-12-08.
+- Last verified `main` SHA: `46828e7` (merge of PR #143, Jarvis abilities; #144 launcher preset is on top). Local
+  `scripts/verify.ps1`: 41/41 CTest passed, Windows Release, 2026-12-08.
   Docs-only PRs may sit on top; check `git log origin/main` and
   `docs/PROJECT_STATE.md` section 1 for the newest verified SHA.
 - Released: tag `v1.0.0` only. No other tags or releases.
@@ -120,4 +120,4 @@ list of what is open. If it disagrees with code, the code wins; fix this file.
 6. Keep `docs/PROJECT_STATE.md` SHA and test count current after each merge.
 7. Voice assistant: concept only, not built, no owner approval implied:
    `docs/VOICE_CONCEPT.md`.
-8. Jarvis mode (DECISIONS 28): frontier-optional router (P1), notes export (P2), dashboard (P3) and the claude CLI transport are merged and working; voice (P4) has a one-command launcher (`scripts/jarvis.bat`, PR feat/jarvis-launcher; audio path unverified on hardware). Owner items (provider terms for subscription CLI use, spend caps) in `docs/JARVIS_PLAN.md` section 6.
+8. Jarvis mode (DECISIONS 28): frontier-optional router (P1), notes export (P2), dashboard (P3) and the claude CLI transport are merged and working; voice (P4) has a one-command launcher (`scripts/jarvis.bat`; audio path unverified on hardware) and opt-in local abilities (`jarvis_abilities=on`: time, remember/forget, notes, read-only file in `jarvis_files_dir`; `src/jarvis_intents.cpp`). The CLI persona keeps the model from naming itself (`kClaudeCliPersona`). Owner items (provider terms for subscription CLI use, spend caps) in `docs/JARVIS_PLAN.md` section 6.

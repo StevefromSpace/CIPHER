@@ -429,3 +429,10 @@ For full architectural diagrams and long-term philosophical context, see [ARCHIT
 - **Migration path:** as hardware improves, the router default flips to local with zero API change. Frontier becomes an opt-in extra, then can be removed.
 - **Still forbidden:** a frontier model as a hard startup or test dependency; on by default; secrets in `cipher.conf`, repo, or logs; logging prompt or reply text (byte counts only); direct non-loopback network calls from CIPHER core; unbounded spend; a frontier reply bypassing the tool permission tiers; live calls in CI; a new dependency to reach the provider.
 - **Consequence:** decisions 1 and 3 still hold: local remains the target and the always-available path. Code waits for the owner approvals listed in JARVIS_PLAN.md section 6.
+
+### 29. Jarvis local abilities: user-triggered writes (Lead Decision, owner to review)
+
+- **Status:** Implemented in PR #143 (opt-in `jarvis_abilities=on`). Lead call while the owner was away; owner may reverse.
+- **Decision:** Spoken commands (remember, forget, take a note, read file) act directly and skip the owner-confirm step. That step covers model-proposed tools only; these are the owner's own utterances and write only to the existing memory and notes stores under their policies.
+- **Memory and the frontier:** up to 3 matching memories are added to model prompts. `memory_deny = share *` (set by the launcher preset) keeps all memory off the frontier. Without it, remembered facts can leave the machine.
+- **Limits:** fixed-prefix phrase matching; read-only file access inside one allowlisted folder, 64 KiB cap, redacted. No shell, no file writes, no computer control; those need an owner permission design.
