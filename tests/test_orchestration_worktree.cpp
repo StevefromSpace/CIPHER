@@ -193,9 +193,35 @@ void test_stale_record_is_not_guessed(SystemProcessRunner& runner, const std::st
     fs::remove_all(base);
 }
 
+// Models a worktree add whose owner record cannot be written (a directory squats on the record path).
+class RecordBlockedBackend final : public WorktreeBackend {
+public:
+    int removes = 0;
+    void add(const fs::path& path, int issue) override {
+        fs::create_directories(path);
+        fs::create_directories(path.parent_path() / ("job-" + std::to_string(issue) + ".owner"));
+    }
+    void remove(const fs::path& path, int) override {
+        ++removes;
+        fs::remove_all(path);
+    }
+};
+
+void test_record_write_failure_removes_worktree() {
+    const fs::path base = fresh_base("recordfail");
+    RecordBlockedBackend backend;
+    WorktreeAllocator allocator(base / "worktrees", backend);
+    check(throws<std::runtime_error>([&] { allocator.allocate(8); }), "worktree: a failed record write is an error");
+    check(backend.removes == 1 && !fs::exists(base / "worktrees" / "job-8") &&
+              !fs::exists(base / "worktrees" / "job-8.owner"),
+          "worktree: a failed record write removes the new worktree instead of orphaning it");
+    fs::remove_all(base);
+}
+
 }  // namespace
 
 int main() {
+    test_record_write_failure_removes_worktree();
     SystemProcessRunner runner;
     const std::string git = git_executable();
     test_creates_detached_worktree_at_base(runner, git);
