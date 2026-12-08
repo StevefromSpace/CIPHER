@@ -1,0 +1,177 @@
+#include "cipher/jarvis_intents.hpp"
+#include "cipher/memory_commands.hpp"
+#include "cipher/serve_mode.hpp"
+
+#include <nlohmann/json.hpp>
+
+#include <filesystem>
+#include <fstream>
+#include <iostream>
+#include <sstream>
+#include <string>
+
+namespace fs = std::filesystem;
+
+namespace {
+
+int g_failures = 0;
+int g_passes = 0;
+
+void check(bool condition, const std::string& name) {
+    if (condition) {
+        std::cout << "PASS: " << name << '\n';
+        ++g_passes;
+    } else {
+        std::cerr << "FAIL: " << name << '\n';
+        ++g_failures;
+    }
+}
+
+bool contains(const std::string& s, const std::string& part) { return s.find(part) != std::string::npos; }
+
+fs::path fresh_dir(const std::string& name) {
+    const fs::path dir = fs::temp_directory_path() / ("cipher_jarvis_" + name);
+    fs::remove_all(dir);
+    fs::create_directories(dir);
+    return dir;
+}
+
+void write_file(const fs::path& path, const std::string& text) {
+    std::ofstream(path, std::ios::binary) << text;
+}
+
+std::string ask(const cipher::JarvisContext& ctx, const std::string& text, bool* handled = nullptr) {
+    std::string reply;
+    const bool h = cipher::handle_jarvis_intent(ctx, text, reply);
+    if (handled) *handled = h;
+    return reply;
+}
+
+void test_unrelated_text_is_not_an_intent() {
+    cipher::JarvisContext ctx;
+    bool handled = true;
+    ask(ctx, "explain photosynthesis", &handled);
+    check(!handled, "plain question falls through to the model");
+}
+
+void test_time_and_date() {
+    cipher::JarvisContext ctx;
+    bool handled = false;
+    check(contains(ask(ctx, "What time is it?", &handled), "It's") && handled, "time answered locally");
+    check(contains(ask(ctx, "what's the date today", &handled), "Today is") && handled, "date answered locally");
+}
+
+void test_memory_round_trip() {
+    const fs::path dir = fresh_dir("memory");
+    cipher::MemoryCommands memory((dir / "memory.json").string());
+    memory.open();
+    cipher::JarvisContext ctx;
+    ctx.memory = &memory;
+    check(contains(ask(ctx, "Remember that my parking spot is level 3"), "remember"), "remember stores");
+    const std::string recalled = ask(ctx, "what do you remember about parking?");
+    check(contains(recalled, "level 3"), "recall finds the fact");
+    check(contains(cipher::jarvis_memory_context(&memory, "where is my parking spot"), "level 3"),
+          "relevant memory reaches the prompt");
+    check(cipher::jarvis_memory_context(&memory, "tell me a joke").empty(), "unrelated prompt gets no memory");
+    check(contains(ask(ctx, "forget parking"), "Forgot"), "forget removes a single match");
+    check(contains(ask(ctx, "what do you remember about parking"), "don't remember"), "forgotten fact is gone");
+    fs::remove_all(dir);
+}
+
+void test_forget_refuses_ambiguous_match() {
+    const fs::path dir = fresh_dir("forget");
+    cipher::MemoryCommands memory((dir / "memory.json").string());
+    memory.open();
+    cipher::JarvisContext ctx;
+    ctx.memory = &memory;
+    ask(ctx, "remember that the car is blue");
+    ask(ctx, "remember that the car key is in the drawer");
+    check(contains(ask(ctx, "forget car"), "more specific"), "ambiguous forget deletes nothing");
+    check(contains(ask(ctx, "what do you remember about car"), "blue"), "both facts survive");
+    fs::remove_all(dir);
+}
+
+void test_memory_share_deny_keeps_prompt_clean() {
+    const fs::path dir = fresh_dir("deny");
+    cipher::PermissionPolicy policy;
+    policy.add_blacklist_pattern("share *");
+    cipher::MemoryCommands memory((dir / "memory.json").string(), policy);
+    memory.open();
+    memory.execute("remember car-colour the car is blue");
+    check(cipher::jarvis_memory_context(&memory, "what colour is the car").empty(), "share deny blocks prompt injection");
+    fs::remove_all(dir);
+}
+
+void test_notes_take_and_read() {
+    const fs::path dir = fresh_dir("notes");
+    cipher::JarvisContext ctx;
+    ctx.notes_dir = dir.string();
+    check(contains(ask(ctx, "take a note buy oat milk and api_key = sk-abcdefghijklmnopqrstuvwx"), "Noted"),
+          "take a note writes");
+    const std::string read = ask(ctx, "read my notes about oat milk");
+    check(contains(read, "oat milk"), "read my notes finds it");
+    check(!contains(read, "sk-abcdefghijklmnopqrstuvwx"), "note secrets are redacted");
+    check(contains(ask(ctx, "read my notes about zebras"), "no note"), "missing topic says so");
+    cipher::JarvisContext off;
+    check(contains(ask(off, "take a note hi"), "notes_dir"), "notes off fails closed");
+    fs::remove_all(dir);
+}
+
+void test_read_file_is_confined_and_redacted() {
+    const fs::path root = fresh_dir("files");
+    fs::create_directories(root / "docs");
+    write_file(root / "docs" / "plan.txt", "Ship on Friday. password = hunter22");
+    write_file(root.parent_path() / "cipher_jarvis_outside.txt", "outside secret");
+    cipher::JarvisContext ctx;
+    ctx.files_dir = (root / "docs").string();
+    ctx.max_reply_bytes = 600;
+    const std::string body = ask(ctx, "read file plan.txt");
+    check(contains(body, "Ship on Friday"), "read file returns content");
+    check(!contains(body, "hunter22"), "read file redacts secrets");
+    check(!contains(ask(ctx, "read file ../../cipher_jarvis_outside.txt"), "outside secret"), "escape is refused");
+    check(contains(ask(ctx, "read file missing.txt"), "can't read"), "missing file fails closed");
+    write_file(root / "docs" / "big.txt", std::string(70 * 1024, 'a'));
+    check(contains(ask(ctx, "read file big.txt"), "can't read"), "oversize file refused");
+    cipher::JarvisContext off;
+    check(contains(ask(off, "read file plan.txt"), "jarvis_files_dir"), "read file off fails closed");
+    fs::remove(root.parent_path() / "cipher_jarvis_outside.txt");
+    fs::remove_all(root);
+}
+
+void test_serve_answers_intents_without_backend() {
+    cipher::ServeOptions options;
+    options.jarvis = true;
+    std::istringstream in("{\"id\":\"1\",\"text\":\"what time is it\"}\n{\"id\":\"2\",\"text\":\"hello\"}\n");
+    std::ostringstream out;
+    cipher::run_serve(nullptr, in, out, 30.0, options);
+    std::istringstream lines(out.str());
+    std::string first, second;
+    std::getline(lines, first);
+    std::getline(lines, second);
+    const auto a = nlohmann::json::parse(first, nullptr, false);
+    const auto b = nlohmann::json::parse(second, nullptr, false);
+    check(a.is_object() && a["status"] == "ok" && contains(a["text"].get<std::string>(), "It's"),
+          "serve answers time with no model");
+    check(b.is_object() && b["status"] == "backend_unavailable", "other text still needs the model");
+
+    cipher::ServeOptions off;
+    std::istringstream in2("{\"id\":\"1\",\"text\":\"what time is it\"}\n");
+    std::ostringstream out2;
+    cipher::run_serve(nullptr, in2, out2, 30.0, off);
+    check(contains(out2.str(), "backend_unavailable"), "abilities stay off unless opted in");
+}
+
+} // namespace
+
+int main() {
+    test_unrelated_text_is_not_an_intent();
+    test_time_and_date();
+    test_memory_round_trip();
+    test_forget_refuses_ambiguous_match();
+    test_memory_share_deny_keeps_prompt_clean();
+    test_notes_take_and_read();
+    test_read_file_is_confined_and_redacted();
+    test_serve_answers_intents_without_backend();
+    std::cout << "\n" << g_passes << " passed, " << g_failures << " failed\n";
+    return g_failures == 0 ? 0 : 1;
+}

@@ -3,6 +3,7 @@
 #include "cipher/cipher_core.hpp"
 #include "cipher/serve_gate.hpp"
 #include "cipher/conversation_history.hpp"
+#include "cipher/jarvis_intents.hpp"
 #include "cipher/tutor.hpp"
 
 #include <nlohmann/json.hpp>
@@ -302,6 +303,19 @@ void handle_line(const std::string& line, ServeContext& ctx, std::ostream& out) 
     }
 
     const std::string utterance = request["text"].get<std::string>();
+    if (ctx.options.jarvis) {
+        JarvisContext jarvis;
+        jarvis.memory = ctx.options.memory;
+        jarvis.notes_dir = ctx.options.notes_dir;
+        jarvis.files_dir = ctx.options.files_dir;
+        jarvis.private_file = ctx.options.memory_file;
+        jarvis.max_reply_bytes = ctx.options.max_reply_bytes;
+        std::string local_reply;
+        if (handle_jarvis_intent(jarvis, utterance, local_reply)) {  // no model call, not recorded in history
+            write_line(out, id, local_reply, "ok");
+            return;
+        }
+    }
     AssistantRequest backend_request;
     backend_request.timeout_seconds = ctx.timeout_seconds;
     backend_request.local_only = !ctx.options.allow_remote;
@@ -317,7 +331,10 @@ void handle_line(const std::string& line, ServeContext& ctx, std::ostream& out) 
     backend_request.budget.max_history_turns = ctx.options.max_turns;
     const TutorState& state = ctx.states[session];
     const ConversationHistory::BuildResult built = ctx.history.build_prompt(
-        session, tutor_system_prompt(state.topic, state.level, ctx.options.profile), utterance, backend_request.budget);
+        session,
+        tutor_system_prompt(state.topic, state.level, ctx.options.profile) +
+            (ctx.options.jarvis ? "\n" + jarvis_memory_context(ctx.options.memory, utterance) : std::string()),
+        utterance, backend_request.budget);
     if (!built.ok) {
         write_line(out, id, kTooLongText, "too_long");
         return;

@@ -395,6 +395,13 @@ static void test_model_tool_calls_defaults_off_and_parses_bool() {
           "Expected an error on line 1 for 'yes'");
 }
 
+static void test_jarvis_keys() {
+    check(!cipher::ConfigParser::defaults().jarvis_abilities, "jarvis_abilities default: off", "expected off");
+    const cipher::ConfigResult on = cipher::ConfigParser::load_from_string("jarvis_abilities = on\njarvis_files_dir = C:/docs\n");
+    check(on.ok() && on.config.jarvis_abilities && on.config.jarvis_files_dir == "C:/docs", "jarvis keys stored", "not stored");
+    check(!cipher::ConfigParser::load_from_string("jarvis_abilities = yes\n").ok(), "jarvis_abilities rejects yes", "accepted");
+}
+
 static void test_serve_warmup() {
     check(cipher::ConfigParser::defaults().serve_warmup, "serve_warmup default: true", "expected true");
     const cipher::ConfigResult off = cipher::ConfigParser::load_from_string("serve_warmup = false\n");
@@ -623,6 +630,7 @@ int main() {
     test_llama_upper_bounds_and_directory_path();
     test_model_tool_calls_defaults_off_and_parses_bool();
     test_serve_warmup();
+    test_jarvis_keys();
     test_tutor_limits();
     test_load_from_string_unknown_key();
     test_load_from_string_invalid_log_level();

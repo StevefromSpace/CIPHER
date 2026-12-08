@@ -143,6 +143,12 @@ log_level = info
 # tutor_timeout_seconds = 30
 # serve_warmup = true
 
+# Local voice abilities in --serve, answered without a model (default: off).
+# Time/date always; memory intents need memory_file; note intents need notes_dir;
+# "read file <path>" needs jarvis_files_dir (read-only, 64 KiB cap, redacted).
+# jarvis_abilities = on
+# jarvis_files_dir = C:/Users/you/Documents/jarvis
+
 # ---------------------------------------------------------------------------
 # llama_model_path
 #

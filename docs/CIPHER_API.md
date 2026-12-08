@@ -117,6 +117,8 @@ Read from `cipher.conf` (parsed in `src/config.cpp`). Defaults are in code.
 | `tutor_max_reply_bytes` | 600 | **[built]** | Reply cap, cut on a sentence boundary, 50-4000. |
 | `tutor_timeout_seconds` | 30 | **[built]** | Backend timeout that produces `timeout`, 1-300. |
 | `serve_warmup` | true | **[built]** | At startup `--serve` sends one tiny throwaway prompt so the model is loaded before the first turn. Result ignored, never in history, bounded by the timeout, never fails startup. |
+| `jarvis_abilities` | off | **[built]** | `on`: some requests are answered locally with no model call and no history entry, status `ok`. Time/date ("what time is it", "what's the date"). With `memory_file`: "remember that ...", "what do you remember about ...", "forget ..." (deletes only when exactly one memory matches). Up to 3 memories sharing a word with the request are added to the prompt unless `memory_deny` blocks `share`. With `notes_dir`: "take a note ...", "read my notes about X" (first matching `.md`, at most 200 files scanned, 64 KiB each, redacted). With `jarvis_files_dir`: "read file <path>". A disabled ability answers with the key to set. |
+| `jarvis_files_dir` | (empty) | **[built]** | Only folder "read file" may read: relative paths, no escape, memory file denied, 64 KiB cap, secrets redacted, reply cut to `tutor_max_reply_bytes`. Read-only; no writes, shell or network. Empty = off. |
 
 ## 6. Client obligations
 
