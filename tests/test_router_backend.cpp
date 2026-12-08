@@ -131,6 +131,26 @@ void test_router_keeps_simple_and_local_only_local() {
     check(fake.calls == 0 && local.calls == 2, "router: frontier untouched for simple and local_only");
 }
 
+class DownLocal : public ScriptedLocal {
+public:
+    bool is_available() override { return false; }
+};
+
+// Jarvis on weak hardware: no local model running, the frontier still answers (simple prompts too).
+void test_frontier_answers_when_local_is_down() {
+    DownLocal local;
+    FakeFrontier fake;
+    cipher::FrontierBackend frontier(good_config(), fake.transport());
+    cipher::RouterBackend router(&local, &frontier, true);
+    check(router.is_available(), "router: available when only the frontier is");
+    const auto reply = router.execute_request(request_for("hello"));
+    check(reply.is_ok() && reply.text == "frontier answer" && local.calls == 0, "router: simple prompt goes to frontier when local is down", reply.text);
+    const auto local_only = router.execute_request(request_for("hello", true));
+    check(!local_only.is_ok() || local_only.text != "frontier answer", "router: local_only never goes remote even when local is down");
+    cipher::RouterBackend off(&local, &frontier, false);
+    check(!off.is_available(), "router: unavailable when local is down and router is off");
+}
+
 void test_router_off_never_calls_frontier() {
     ScriptedLocal local;
     FakeFrontier fake;
@@ -352,6 +372,7 @@ int main() {
     test_choose_route();
     test_router_sends_hard_prompt_to_frontier();
     test_router_keeps_simple_and_local_only_local();
+    test_frontier_answers_when_local_is_down();
     test_router_off_never_calls_frontier();
     test_router_capability_blocks_local_only_submit();
     test_fallback_to_local();
