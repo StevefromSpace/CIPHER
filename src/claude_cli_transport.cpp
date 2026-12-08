@@ -40,7 +40,10 @@ FrontierTransport make_claude_cli_transport(orchestration::ProcessRunner& runner
             return failed(HttpOutcome::TransportFailed, "claude cli: model refused");
         }
 
+        // Lean flags: a bare call otherwise loads ~86K tokens of user settings/MCP/skills (measured $0.69 vs $0.0015).
         std::vector<std::string> argv{claude_executable, "-p", "--tools", "", "--no-session-persistence",
+                                      "--setting-sources", "", "--disable-slash-commands", "--strict-mcp-config",
+                                      "--system-prompt", "You are a concise assistant.",
                                       "--output-format", "json"};
         if (!model.empty()) {
             argv.push_back("--model");

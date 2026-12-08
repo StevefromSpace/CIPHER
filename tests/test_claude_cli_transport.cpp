@@ -73,6 +73,9 @@ void test_argv_is_toolless_and_model_optional() {
           "cli: print mode, prompt is the last argv element");
     const auto tools = std::find(a.begin(), a.end(), "--tools");
     check(tools != a.end() && *(tools + 1) == "", "cli: --tools \"\" disables every tool");
+    check(has(a, "--setting-sources") && has(a, "--disable-slash-commands") && has(a, "--strict-mcp-config") &&
+              has(a, "--system-prompt"),
+          "cli: lean flags keep the call cheap (no user settings, MCP or skills)");
     check(!has(a, "--allowedTools") && !has(a, "--dangerously-skip-permissions") && !has(a, "--permission-mode"),
           "cli: no permission flags are ever set");
     const auto model = std::find(a.begin(), a.end(), "--model");
