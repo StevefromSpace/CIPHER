@@ -71,8 +71,10 @@ NoteResult NotesExporter::write(const std::string& source, const std::vector<std
         return result;
     }
 
-    std::string text = redact_secrets(body);
-    if (text.size() > kMaxNoteBytes) text = text.substr(0, kMaxNoteBytes) + "\n\n[truncated at size cap]\n";
+    // Cap before redacting: std::regex is very slow on large inputs (MSVC spun for minutes on 128 KiB).
+    const bool truncated = body.size() > kMaxNoteBytes;
+    std::string text = redact_secrets(truncated ? body.substr(0, kMaxNoteBytes) : body);
+    if (truncated) text += "\n\n[truncated at size cap]\n";
 
     std::string tag_list;
     for (const std::string& tag : tags) tag_list += (tag_list.empty() ? "" : ", ") + note_slug(tag);
