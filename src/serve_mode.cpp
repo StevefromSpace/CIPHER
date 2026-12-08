@@ -93,8 +93,10 @@ struct ServeContext {
         : backend(b), timeout_seconds(t), options(o), history(kMaxSessions, o.max_turns) {}
 };
 
-void write_line(std::ostream& out, const std::string& id, const std::string& text, const char* status) {
-    const json reply{{"id", id}, {"text", text}, {"status", status}};
+void write_line(std::ostream& out, const std::string& id, const std::string& text, const char* status,
+                const char* source = nullptr) {
+    json reply{{"id", id}, {"text", text}, {"status", status}};
+    if (source != nullptr) reply["source"] = source;
     out << reply.dump(-1, ' ', false, json::error_handler_t::replace) << '\n' << std::flush;
 }
 
@@ -295,6 +297,7 @@ void handle_line(const std::string& line, ServeContext& ctx, std::ostream& out) 
     const std::string utterance = request["text"].get<std::string>();
     AssistantRequest backend_request;
     backend_request.timeout_seconds = ctx.timeout_seconds;
+    backend_request.local_only = !ctx.options.allow_remote;
     if (utterance.size() > backend_request.budget.max_prompt_bytes) {
         write_line(out, id, kTooLongText, "too_long");
         return;
@@ -340,7 +343,7 @@ void handle_line(const std::string& line, ServeContext& ctx, std::ostream& out) 
         return;
     }
     ctx.history.add_turn(session, utterance, spoken);
-    write_line(out, id, spoken, "ok");
+    write_line(out, id, spoken, "ok", response.route == ProcessingRoute::RemoteCloud ? "frontier" : nullptr);
 }
 
 } // namespace
@@ -353,6 +356,7 @@ int run_serve(IAssistantBackend* backend, std::istream& in, std::ostream& out, d
         AssistantRequest warm;
         warm.timeout_seconds = timeout_seconds;
         warm.prompt = "Reply with one word: ready.";
+        warm.local_only = !options.allow_remote;  // the router rejects local_only; it sends this short prompt local
         try {
             AssistantManager::submit(backend, warm);
         } catch (...) {

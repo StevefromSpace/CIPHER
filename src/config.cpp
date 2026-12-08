@@ -49,6 +49,14 @@ bool parse_positive_int(const std::string& text, long long max, int& out) {
     return true;
 }
 
+// An environment variable NAME: letters, digits, underscore, not starting with a digit.
+bool is_env_var_name(const std::string& text) {
+    if (text.empty() || std::isdigit(static_cast<unsigned char>(text[0]))) return false;
+    return std::all_of(text.begin(), text.end(), [](char c) {
+        return std::isalnum(static_cast<unsigned char>(c)) || c == '_';
+    });
+}
+
 bool parse_port(const std::string& text, int& out) { return parse_positive_int(text, 65535, out); }
 
 // A token count llama.cpp takes as int32_t.
@@ -262,6 +270,43 @@ ConfigResult parse_lines(std::istream& stream) {
                 result.config.model_tool_calls = value == "true";
             }
 
+        } else if (key == "router") {
+            if (value != "on" && value != "off") {
+                result.errors.push_back({line_number, "Invalid router '" + value + "'. Use on or off."});
+            } else {
+                result.config.router_on = value == "on";
+            }
+
+        } else if (key == "frontier_port") {
+            if (!parse_port(value, result.config.frontier_port)) {
+                result.errors.push_back({line_number, "Invalid frontier_port '" + value + "'. Use a number from 1 to 65535."});
+            }
+
+        } else if (key == "frontier_model") {
+            if (value.empty()) {
+                result.errors.push_back({line_number, "Invalid frontier_model. Give the model name the proxy expects."});
+            } else {
+                result.config.frontier_model = value;
+            }
+
+        } else if (key == "frontier_key_env") {
+            if (!is_env_var_name(value)) {
+                result.errors.push_back({line_number, "Invalid frontier_key_env '" + value +
+                                                          "'. Give the NAME of an environment variable, not the key."});
+            } else {
+                result.config.frontier_key_env = value;
+            }
+
+        } else if (key == "frontier_max_requests_session" || key == "frontier_max_requests_day" ||
+                   key == "frontier_max_bytes_session" || key == "frontier_max_bytes_day") {
+            int* const slot = key == "frontier_max_requests_session" ? &result.config.frontier_max_requests_session
+                              : key == "frontier_max_requests_day"   ? &result.config.frontier_max_requests_day
+                              : key == "frontier_max_bytes_session"  ? &result.config.frontier_max_bytes_session
+                                                                     : &result.config.frontier_max_bytes_day;
+            if (!parse_positive_int(value, 1000000000, *slot)) {
+                result.errors.push_back({line_number, "Invalid " + key + " '" + value + "'. Use a number from 1 to 1000000000."});
+            }
+
         } else if (key == "memory_deny") {
             if (value.empty()) {
                 result.errors.push_back({line_number, "memory_deny needs a pattern, for example 'share *'."});
@@ -307,6 +352,16 @@ ConfigResult parse_lines(std::istream& stream) {
     // One backend serves `ask`. Choosing between two silently would hide which one sees the owner's prompts.
     if ((result.config.ollama_port != 0) + !result.config.llama.model_path.empty() + !result.config.openclaw_path.empty() > 1) {
         result.errors.push_back({0, "Set only one of ollama_port, llama_model_path or openclaw_path. `ask` uses one backend."});
+    }
+
+    // Fail closed: the router must not start half configured, or without a local backend to fall back to.
+    if (result.config.router_on) {
+        if (result.config.frontier_port == 0 || result.config.frontier_model.empty()) {
+            result.errors.push_back({0, "router = on needs frontier_port and frontier_model."});
+        }
+        if (result.config.ollama_port == 0 && result.config.llama.model_path.empty() && result.config.openclaw_path.empty()) {
+            result.errors.push_back({0, "router = on needs a local backend (ollama_port, llama_model_path or openclaw_path) to fall back to."});
+        }
     }
 
     // Checked on the final values, so key order does not matter; the backend relies on this too.

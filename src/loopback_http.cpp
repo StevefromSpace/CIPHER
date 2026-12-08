@@ -209,6 +209,17 @@ HttpResult loopback_http_request(
     const std::string& body,
     double timeout_seconds
 ) {
+    return loopback_http_request_headers(port, method, path, body, timeout_seconds, std::string());
+}
+
+HttpResult loopback_http_request_headers(
+    int port,
+    const std::string& method,
+    const std::string& path,
+    const std::string& body,
+    double timeout_seconds,
+    const std::string& extra_headers
+) {
     long timeout_millis = 0;
     if (!timeout_to_millis(timeout_seconds, timeout_millis)) {
         return make_failure(HttpOutcome::TransportFailed, "Timeout must be a finite number of seconds.");

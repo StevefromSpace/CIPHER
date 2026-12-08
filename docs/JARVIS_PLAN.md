@@ -1,6 +1,7 @@
 # Jarvis Plan: Local-First, Frontier-Optional
 
-Status: proposal, no code. Owner decision 2026-12-08, recorded as
+Status: P1 (router plus frontier backend) implemented, off by default, tested with fake
+transports only; P2 onward is proposal. Owner decision 2026-12-08, recorded as
 `docs/DECISIONS.md` section 28. Does not touch `docs/MODEL_PLAN.md`.
 
 ## 1. Goal

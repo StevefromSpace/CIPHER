@@ -16,6 +16,7 @@ namespace cipher {
  *
  * One request per line: {"id":"7","session":"s1","text":"..."}; one response per request:
  * {"id":"7","text":"...","status":"ok|bad_request|too_long|busy|timeout|cancelled|backend_unavailable"}.
+ * An ok reply the frontier produced (router = on) also carries "source":"frontier"; local replies omit it.
  * {"id":"7","cancel":true} (optional "session", ignored) cancels request 7: it answers `cancelled`, is never
  * recorded in history, and frees the gate. The backend call itself cannot be interrupted; the next dispatch
  * waits for it (bounded by the backend timeout). A cancel line gets no response of its own.
@@ -28,6 +29,7 @@ struct ServeOptions {
     std::size_t max_turns = 6;        // tutor_max_turns
     std::size_t max_reply_bytes = 600; // tutor_max_reply_bytes
     bool warmup = false;               // serve_warmup; main sets it from config, tests leave it off
+    bool allow_remote = false;         // true only with the router: requests may be answered by the frontier
     MemoryCommands* memory = nullptr;  // optional; only tutor_<session>_topic/_level are written
 };
 

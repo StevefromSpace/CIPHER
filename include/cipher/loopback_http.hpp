@@ -42,6 +42,16 @@ HttpResult loopback_http_request(
     double timeout_seconds
 );
 
+/** Same as loopback_http_request, plus `extra_headers`: raw header lines each ending in CRLF (caller rejects CR/LF in values). */
+HttpResult loopback_http_request_headers(
+    int port,
+    const std::string& method,
+    const std::string& path,
+    const std::string& body,
+    double timeout_seconds,
+    const std::string& extra_headers
+);
+
 /**
  * @brief Parses a complete raw HTTP/1.x response (status line, headers, body).
  *
