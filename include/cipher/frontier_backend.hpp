@@ -10,7 +10,7 @@
 
 namespace cipher {
 
-/** Spend caps. Counters live in memory only: they reset when the process restarts (see docs/JARVIS_PLAN.md). */
+/** Spend caps. Session counters live in memory; day counters too unless FrontierConfig::usage_file is set. */
 struct FrontierLimits {
     std::size_t max_requests_session{20};
     std::size_t max_requests_day{100};
@@ -24,6 +24,7 @@ struct FrontierConfig {
     std::string model;
     std::string api_key;  // read from an environment variable by the caller; never logged
     FrontierLimits limits;
+    std::string usage_file;  // empty: day counters reset on restart; else "day requests bytes", shared across runs
 };
 
 /** One OpenAI-compatible POST to 127.0.0.1:port. Injectable so tests never open a socket. */
@@ -60,6 +61,10 @@ public:
     AssistantResponse execute_request(const AssistantRequest& request) override;
 
 private:
+    /** Checks the caps and counts one request of `body_bytes`; empty = go ahead, else why it is refused. */
+    std::string reserve_request(std::size_t body_bytes);
+    void record_received(std::size_t received_bytes);
+
     FrontierConfig config_;
     FrontierTransport transport_;
     LogSink log_;

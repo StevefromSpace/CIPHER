@@ -4,6 +4,8 @@
 
 #include <chrono>
 #include <cstdlib>
+#include <filesystem>
+#include <fstream>
 #include <utility>
 
 namespace cipher {
@@ -43,6 +45,41 @@ const nlohmann::json* message_content(const nlohmann::json& reply) {
     if (message == (*choices)[0].end() || !message->is_object()) return nullptr;
     const auto content = message->find("content");
     return content != message->end() && content->is_string() ? &*content : nullptr;
+}
+
+struct DayUsage {
+    long long day{0};
+    unsigned long long requests{0}, bytes{0};
+};
+
+// false = the file exists but cannot be read or parsed; the caller fails closed instead of resetting to zero.
+bool read_usage(const std::string& path, long long today, DayUsage& out) {
+    out = DayUsage{today, 0, 0};
+    std::error_code ec;
+    if (!std::filesystem::exists(path, ec)) return !ec;
+    std::ifstream in(path);
+    DayUsage stored;
+    std::string extra;
+    if (!(in >> stored.day >> stored.requests >> stored.bytes) || (in >> extra)) return false;
+    if (stored.day == today) out = stored;
+    return true;
+}
+
+// Temp file plus rename, so a reader never sees a half-written file.
+// shortcut: two processes can lose one update between read and rename; the cap may overshoot by a request then.
+bool write_usage(const std::string& path, const DayUsage& usage) {
+    const std::string temp =
+        path + ".tmp" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count());
+    {
+        std::ofstream out(temp, std::ios::trunc);
+        out << usage.day << ' ' << usage.requests << ' ' << usage.bytes << '\n';
+        if (!out.flush()) return false;
+    }
+    std::error_code ec;
+    std::filesystem::rename(temp, path, ec);
+    if (!ec) return true;
+    std::filesystem::remove(temp, ec);
+    return false;
 }
 
 } // namespace
@@ -89,6 +126,47 @@ AssistantCapabilities FrontierBackend::capabilities() const {
     return caps;
 }
 
+// A request counts against the caps as soon as it is sent, whether or not it succeeds.
+std::string FrontierBackend::reserve_request(std::size_t body_bytes) {
+    const long long today = day_();
+    if (today != current_day_) {
+        current_day_ = today;
+        requests_day_ = bytes_day_ = 0;
+    }
+    const bool persisted = !config_.usage_file.empty();
+    DayUsage usage{today, requests_day_, bytes_day_};
+    if (persisted && !read_usage(config_.usage_file, today, usage)) {
+        if (log_) log_("frontier usage file unreadable; delete it to reset the day count: " + config_.usage_file);
+        return "Frontier usage file is unreadable.";
+    }
+    const FrontierLimits& cap = config_.limits;
+    if (requests_session_ >= cap.max_requests_session || usage.requests >= cap.max_requests_day ||
+        bytes_session_ + body_bytes > cap.max_bytes_session || usage.bytes + body_bytes > cap.max_bytes_day) {
+        return "Frontier request cap reached.";
+    }
+    usage.requests += 1;
+    usage.bytes += body_bytes;
+    if (persisted && !write_usage(config_.usage_file, usage)) {
+        if (log_) log_("frontier usage file not writable: " + config_.usage_file);
+        return "Frontier usage file is not writable.";
+    }
+    ++requests_session_;
+    bytes_session_ += body_bytes;
+    requests_day_ = static_cast<std::size_t>(usage.requests);
+    bytes_day_ = static_cast<std::size_t>(usage.bytes);
+    return std::string();
+}
+
+void FrontierBackend::record_received(std::size_t received_bytes) {
+    bytes_session_ += received_bytes;
+    bytes_day_ += received_bytes;
+    DayUsage usage;
+    if (!config_.usage_file.empty() && read_usage(config_.usage_file, current_day_, usage)) {
+        usage.bytes += received_bytes;
+        write_usage(config_.usage_file, usage);  // best effort: the request itself was already counted
+    }
+}
+
 AssistantResponse FrontierBackend::execute_request(const AssistantRequest& request) {
     if (!valid_) return failure(AssistantStatus::Unavailable, "Frontier backend is not configured.");
 
@@ -96,23 +174,13 @@ AssistantResponse FrontierBackend::execute_request(const AssistantRequest& reque
     const nlohmann::json payload{{"model", config_.model}, {"messages", nlohmann::json::array({message})}, {"stream", false}};
     const std::string body = payload.dump(-1, ' ', false, nlohmann::json::error_handler_t::replace);
 
-    if (const long long today = day_(); today != current_day_) {
-        current_day_ = today;
-        requests_day_ = bytes_day_ = 0;
-    }
-    const FrontierLimits& cap = config_.limits;
-    if (requests_session_ >= cap.max_requests_session || requests_day_ >= cap.max_requests_day ||
-        bytes_session_ + body.size() > cap.max_bytes_session || bytes_day_ + body.size() > cap.max_bytes_day) {
-        return failure(AssistantStatus::PolicyViolation, "Frontier request cap reached.");
+    if (const std::string refused = reserve_request(body.size()); !refused.empty()) {
+        return failure(AssistantStatus::PolicyViolation, refused);
     }
 
     const auto started = std::chrono::steady_clock::now();
     const HttpResult http = transport_(config_.port, kChatPath, body, config_.api_key, request.timeout_seconds);
-
-    // A request counts against the caps as soon as it is sent, whether or not it succeeds.
-    const std::size_t used = body.size() + http.body.size();
-    ++requests_session_, ++requests_day_;
-    bytes_session_ += used, bytes_day_ += used;
+    record_received(http.body.size());
     if (log_) {
         log_("frontier request sent_bytes=" + std::to_string(body.size()) +
              " received_bytes=" + std::to_string(http.body.size()));

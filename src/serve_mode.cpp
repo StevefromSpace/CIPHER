@@ -377,14 +377,15 @@ void handle_line(const std::string& line, ServeContext& ctx, std::ostream& out) 
 int run_serve(IAssistantBackend* backend, std::istream& in, std::ostream& out, double timeout_seconds,
               const ServeOptions& options) {
     ServeContext ctx(backend, timeout_seconds, options);
-    if (options.warmup && backend != nullptr) {
+    IAssistantBackend* const warm_target = options.warmup_backend ? options.warmup_backend : backend;
+    if (options.warmup && warm_target != nullptr) {
         // Loads the model before the first real turn. Result ignored, never in history, never fatal.
         AssistantRequest warm;
         warm.timeout_seconds = timeout_seconds;
         warm.prompt = "Reply with one word: ready.";
         warm.local_only = !options.allow_remote;  // the router rejects local_only; it sends this short prompt local
         try {
-            AssistantManager::submit(backend, warm);
+            AssistantManager::submit(warm_target, warm);
         } catch (...) {
         }
     }

@@ -42,6 +42,7 @@
 //   frontier_transport — http (loopback proxy, default) or claude_cli (runs the local `claude -p`, tool-less; needs no frontier_port or key; frontier_model optional, passed as --model)
 //   frontier_key_env — NAME of the environment variable holding the key; never the key itself (default: CIPHER_FRONTIER_API_KEY)
 //   frontier_max_requests_session / _day — request caps, 1-1000000000 (default: 20 / 100)
+//   frontier_usage_file — file that keeps the day counters across restarts; unreadable file = frontier refused (default: off)
 //   frontier_max_bytes_session / _day — bytes sent plus received caps, 1-1000000000 (default: 40000 / 200000)
 //   llama_context_tokens — llama.cpp context window, prompt + answer, 1-1048576 (default: 4096)
 //   llama_max_output_tokens — most tokens one answer may generate, 1-2147483647 and below
@@ -128,6 +129,7 @@ struct Config {
     int         frontier_max_requests_day = 100;
     int         frontier_max_bytes_session = 40000;
     int         frontier_max_bytes_day = 200000;
+    std::string frontier_usage_file;         // empty = day caps reset on restart; else file that keeps them across runs
     std::vector<std::string> memory_deny;    // Blacklist patterns for memory actions ("<action> <id>")
     LlamaCppConfig llama;                    // llama_* keys
 };
