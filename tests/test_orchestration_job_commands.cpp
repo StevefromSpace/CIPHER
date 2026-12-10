@@ -4,6 +4,8 @@
 
 #include <chrono>
 #include <filesystem>
+#include <fstream>
+#include <iterator>
 #include <iostream>
 #include <string>
 
@@ -72,6 +74,18 @@ int main() {
         check(contains(shown, "run_id=run-7-") && contains(json, "\"run_id\":\"run-7-"), "job carries a run id");
         check(contains(jobs.execute("job log 7").text, "run=run-7-") && contains(jobs.execute("job log 7").text, "ts="),
               "events carry run id and timestamp");
+        {
+            // A hand-edited record must not break the JSON: string values are escaped.
+            const fs::path state = dir / "job-7.state";
+            std::ifstream in(state, std::ios::binary);
+            std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+            in.close();
+            const auto at = text.find("run_id=");
+            text.replace(at, text.find('\n', at) - at, "run_id=a\"b\\c");
+            std::ofstream(state, std::ios::binary | std::ios::trunc) << text;
+            const std::string escaped = jobs.execute("job show 7 --json").text;
+            check(contains(escaped, "\"run_id\":\"a\\\"b\\\\c\""), "show --json escapes string values");
+        }
         check(contains(jobs.execute("job show 99").text, "No job"), "show missing job");
         check(contains(jobs.execute("job show x").text, "Usage"), "show rejects bad issue");
         check(contains(jobs.execute("job log abc").text, "positive issue"), "log rejects bad issue");

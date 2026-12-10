@@ -1,6 +1,8 @@
 #include "cipher/orchestration/job_commands.hpp"
 #include "cipher/orchestration/job_lock.hpp"
 
+#include <nlohmann/json.hpp>
+
 #include <algorithm>
 #include <ctime>
 #include <exception>
@@ -344,16 +346,16 @@ std::string JobCommands::show(const std::string& arguments) const {
     const auto yn = [](bool v) { return v ? "true" : "false"; };
     std::ostringstream out;
     if (json) {
-        // Values are enum names and hex SHAs only, so no escaping is needed.
-        out << "{\"issue\":" << issue << ",\"run_id\":\"" << job->run_id << "\",\"state\":\"" << to_string(job->state) << "\",\"escalation\":\""
-            << to_string(job->escalation) << "\",\"implementation_executions\":" << job->implementation_executions
-            << ",\"review_rounds\":" << job->review_rounds << ",\"blocked_count\":" << job->blocked_count
-            << ",\"pull_request_open\":" << yn(job->pull_request_open) << ",\"pr_number\":" << job->pr_number
-            << ",\"qa_approved\":"
-            << yn(job->qa_approved) << ",\"ci_passed\":" << yn(job->ci_passed) << ",\"review_approved\":"
-            << yn(job->review_approved) << ",\"head_sha\":\"" << job->head_sha << "\",\"reviewed_head_sha\":\""
-            << job->reviewed_head_sha << "\",\"execution_in_flight\":" << yn(job->execution_in_flight) << "}";
-        return out.str();
+        // The record file can be hand-edited, so strings go through the JSON library to stay escaped.
+        const nlohmann::ordered_json flat{
+            {"issue", issue}, {"run_id", job->run_id}, {"state", to_string(job->state)},
+            {"escalation", to_string(job->escalation)}, {"implementation_executions", job->implementation_executions},
+            {"review_rounds", job->review_rounds}, {"blocked_count", job->blocked_count},
+            {"pull_request_open", job->pull_request_open}, {"pr_number", job->pr_number},
+            {"qa_approved", job->qa_approved}, {"ci_passed", job->ci_passed}, {"review_approved", job->review_approved},
+            {"head_sha", job->head_sha}, {"reviewed_head_sha", job->reviewed_head_sha},
+            {"execution_in_flight", job->execution_in_flight}};
+        return flat.dump(-1, ' ', false, nlohmann::json::error_handler_t::replace);
     }
     out << describe(issue, *job) << '\n'
         << "  run_id=" << (job->run_id.empty() ? "-" : job->run_id) << '\n'
