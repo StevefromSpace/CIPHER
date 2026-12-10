@@ -436,3 +436,9 @@ For full architectural diagrams and long-term philosophical context, see [ARCHIT
 - **Decision:** Spoken commands (remember, forget, take a note, read file) act directly and skip the owner-confirm step. That step covers model-proposed tools only; these are the owner's own utterances and write only to the existing memory and notes stores under their policies.
 - **Memory and the frontier:** up to 3 matching memories are added to model prompts. `memory_deny = share *` (set by the launcher preset) keeps all memory off the frontier. Without it, remembered facts can leave the machine.
 - **Limits:** fixed-prefix phrase matching; read-only file access inside one allowlisted folder, 64 KiB cap, redacted. No shell, no file writes, no computer control; those need an owner permission design.
+
+### 30. Frontier day caps persist across restarts and fail closed (Lead Decision, owner to review)
+
+- **Status:** Implemented in PR #147 (opt-in `frontier_usage_file`; the launcher preset sets it). Cap values unchanged (20/session, 100/day, 40000/200000 bytes).
+- **Why:** every Jarvis run starts a new `cipher --serve`, so in-memory day caps were really per-run caps.
+- **Decision:** a request is counted in the file before it is sent. If the file is damaged or cannot be written, the frontier is refused (the user hears the polite fallback) rather than reset to zero; deleting the file resets the day count. Two processes sharing the file may lose one update, so the cap can overshoot by about one request. The `--serve` warmup now goes to the local backend only and never spends a frontier call.
