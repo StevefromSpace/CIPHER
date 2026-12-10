@@ -319,6 +319,9 @@ ConfigResult parse_lines(std::istream& stream) {
                 result.errors.push_back({line_number, "Invalid " + key + " '" + value + "'. Use a number from 1 to 1000000000."});
             }
 
+        } else if (key == "frontier_usage_file") {
+            result.config.frontier_usage_file = value;
+
         } else if (key == "memory_deny") {
             if (value.empty()) {
                 result.errors.push_back({line_number, "memory_deny needs a pattern, for example 'share *'."});

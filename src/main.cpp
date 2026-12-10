@@ -197,6 +197,7 @@ int main(int argc, char** argv) {
                                       static_cast<std::size_t>(cfg.frontier_max_requests_day),
                                       static_cast<std::size_t>(cfg.frontier_max_bytes_session),
                                       static_cast<std::size_t>(cfg.frontier_max_bytes_day)};
+            frontier_config.usage_file = cfg.frontier_usage_file;
             const std::string problem = cipher::validate_frontier_config(frontier_config);
             if (!problem.empty()) {
                 std::cerr << "CIPHER: router = on, but " << problem << " Set the " << cfg.frontier_key_env
@@ -217,6 +218,7 @@ int main(int argc, char** argv) {
                                                                  [&log](const std::string& m) { log.info(m); });
             router = std::make_unique<cipher::RouterBackend>(backend.get(), frontier.get(), true);
             serve_options.allow_remote = true;
+            serve_options.warmup_backend = backend.get();  // a warmup must never cost a frontier call
             log.info(use_cli ? std::string("router on: frontier via claude cli")
                              : "router on: frontier port " + std::to_string(cfg.frontier_port) + ", model " + cfg.frontier_model);
         }

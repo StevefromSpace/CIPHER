@@ -121,12 +121,15 @@ log_level = info
 #   frontier_key_env               NAME of the env var holding the key (default: CIPHER_FRONTIER_API_KEY)
 #   frontier_max_requests_session  (default: 20)    frontier_max_requests_day  (default: 100)
 #   frontier_max_bytes_session     (default: 40000) frontier_max_bytes_day     (default: 200000)
+#   frontier_usage_file            file that keeps the day caps across restarts (default: off, so every
+#                                  restart resets them). Unreadable file = frontier refused; delete it to reset.
 # ---------------------------------------------------------------------------
 # router = off
 # frontier_transport = http
 # frontier_port = 18080
 # frontier_model = your-model-name
 # frontier_key_env = CIPHER_FRONTIER_API_KEY
+# frontier_usage_file = C:/Users/you/cipher-jarvis/frontier_usage.txt
 
 # ---------------------------------------------------------------------------
 # `cipher --serve` keys (JSON Lines mode for a voice app; see docs/CIPHER_API.md).

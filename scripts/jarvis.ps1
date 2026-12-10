@@ -22,10 +22,12 @@ if (-not (Test-Path $conf)) {
     $notes = (Join-Path $jarvisHome 'notes') -replace '\\', '/'
     $files = (Join-Path $jarvisHome 'files') -replace '\\', '/'
     $mem = (Join-Path $jarvisHome 'memory.txt') -replace '\\', '/'
+    $usage = (Join-Path $jarvisHome 'frontier_usage.txt') -replace '\\', '/'
     @(
         'ollama_port=11434', 'ollama_model=qwen2.5:3b', 'serve_profile=assistant', 'router=on',
         'frontier_transport=claude_cli', 'frontier_model=haiku', "notes_dir=$notes",
-        'jarvis_abilities=on', "memory_file=$mem", 'memory_deny=share *', "jarvis_files_dir=$files"
+        'jarvis_abilities=on', "memory_file=$mem", 'memory_deny=share *', "jarvis_files_dir=$files",
+        "frontier_usage_file=$usage"
     ) | Set-Content -Path $conf -Encoding ascii
     Write-Host "[jarvis] created $conf"
 }

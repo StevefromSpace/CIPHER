@@ -41,7 +41,7 @@ Handled locally, no model call, `jarvis_abilities=on`:
 - "what time is it" / "what's the date"
 - "remember that <fact>", "what do you remember about <word>", "forget <word>" (stored in `memory.txt`; `memory_deny=share *` keeps memories off the frontier)
 - "take a note <text>", "read my notes about <word>" (notes folder, secrets redacted)
-- "read file <name>" (read-only, only inside `%USERPROFILE%\cipher-jarvisiles`, 64 KiB cap)
+- "read file <name>" (read-only, only inside `%USERPROFILE%\cipher-jarvis\files`, 64 KiB cap)
 
 Anything else goes to the model. Commands match fixed starting phrases, so rephrase if it falls through to the model. It cannot run commands, write files, browse, or control the computer. These are not built and need an owner permission design.
 
@@ -49,6 +49,7 @@ Anything else goes to the model. Commands match fixed starting phrases, so rephr
 
 - Lean CLI flags are always passed. Measured: default call 86K tokens, $0.69; lean call on haiku 7.7K tokens, $0.0015.
 - Caps (defaults): 20 requests/session, 100/day, 40000/200000 bytes. Logs hold byte counts only, never prompt or reply.
+- Each Jarvis run is a new session. The day caps survive restarts only with `frontier_usage_file` set (the launcher preset sets `frontier_usage.txt`). If that file is damaged, Jarvis refuses frontier calls: delete it to reset the day count.
 - Owner must confirm that using a subscription plan through the CLI is allowed by the provider's terms.
 
 ## Other pieces
