@@ -29,6 +29,7 @@ python -m pip install faster-whisper sounddevice
 - Start with `tiny` (about 75 MB) for latency. Move to `base` (about 145 MB) only if transcripts are too poor.
 - Models download on first use from the Hugging Face hub. This is the only network step; it is a one-time download, not part of the runtime loop.
 - Choose the model with `--stt-model`, for example `python -m integrations.voice --cipher <exe> --stt-model tiny.en` (default `small.en`; `tiny.en`/`base.en` mishear more but are faster; check your mic with `--selftest`). It accepts a faster-whisper model name or a local model directory; a local directory avoids any download.
+- Mic silent? `python -m integrations.voice --selftest` prints the peak level and, when it hears nothing, lists the input devices. Pick one with `--mic-device <number or name part>` (launcher: `scripts\jarvis.bat -Wake -MicDevice <number>`). A 0% peak on every device usually means the mic is muted in Windows or by the mic-mute key.
 - The first load prints `[voice] loading STT model <name> (first use may download it from the internet)` to stderr.
 - CPU only: use `device="cpu"`, `compute_type="int8"`.
 - Optional: `FasterWhisperStt(hotwords="CIPHER Synora", vad_filter=True)` biases recognition toward those names (hotwords imply `vad_filter`); both are skipped silently if the installed faster-whisper lacks the argument.

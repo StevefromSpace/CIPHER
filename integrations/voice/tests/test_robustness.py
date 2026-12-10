@@ -115,6 +115,19 @@ class SelftestTest(unittest.TestCase):
         self.assertEqual(rc, 1)
         self.assertIn("no signal", "\n".join(out))
 
+    def test_silent_mic_lists_devices_to_try(self):
+        out = []
+        selftest.run_selftest(FakeMic([pcm(0, 0)]), FakeStt(""), frames=1, write=out.append,
+                              devices=[(1, "Microphone Array"), (2, "Headset")])
+        text = "\n".join(out)
+        self.assertIn("input device 2: Headset", text)
+        self.assertIn("--mic-device", text)
+
+    def test_mic_device_argument_parses_index_or_name(self):
+        from integrations.voice.__main__ import _mic_device
+        self.assertEqual(_mic_device("2"), 2)
+        self.assertEqual(_mic_device("Headset"), "Headset")
+
     def test_stt_failure_is_reported_not_raised(self):
         class Boom:
             def transcribe(self, frames):
