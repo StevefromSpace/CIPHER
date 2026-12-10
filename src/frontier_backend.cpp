@@ -67,6 +67,7 @@ bool read_usage(const std::string& path, long long today, DayUsage& out) {
 
 // Temp file plus rename, so a reader never sees a half-written file.
 // shortcut: two processes can lose one update between read and rename; the cap may overshoot by a request then.
+// On Windows the rename can also fail while another process has the file open: that request is refused, never overspent.
 bool write_usage(const std::string& path, const DayUsage& usage) {
     const std::string temp =
         path + ".tmp" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count());

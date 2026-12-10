@@ -221,12 +221,12 @@ Text brain for the external voice tutor app Synora (`cipher --serve`, JSON Lines
 
 Handover: `docs/HANDOFF.md`.
 
-### Jarvis mode: local-first, frontier-optional (proposal, no code)
+### Jarvis mode: local-first, frontier-optional (built, opt-in)
 
-Owner decision 2026-12-08 (DECISIONS 28): an optional router may use Claude or an OpenAI-compatible model at runtime, off by default, local always the fallback. Phases P1-P4 in `docs/JARVIS_PLAN.md`.
+Owner decision 2026-12-08 (DECISIONS 28): an optional router may use Claude or an OpenAI-compatible model at runtime, off by default, local always the fallback. Phases in `docs/JARVIS_PLAN.md`. Merged: router (#136, #139), notes (#134, #138), dashboard (#135), `claude` CLI transport (#137), voice robustness and launcher `scripts/jarvis.bat` (#141, #142, #144), local abilities (#143, DECISIONS 29), persistent day caps (#147, DECISIONS 30), mic device choice (#149). Not built: a Codex/OpenAI CLI fallback (the Codex CLI is not installed), actions beyond read-only files (needs an owner permission design). Quickstart: `docs/JARVIS_QUICKSTART.md`.
 
 ### Later: voice, interfaces, planning, learning, and self-improvement
 
 Each capability should be introduced behind tests, narrow permissions, observable behavior, and recovery paths. Model training and self-upgrading are advanced milestones, not prerequisites for a useful first version.
 
-- Voice: concept only, not built, no owner approval implied: `docs/VOICE_CONCEPT.md`.
+- Voice: built as an opt-in front-end (`integrations/voice`, `docs/VOICE_SETUP.md`); the original concept is `docs/VOICE_CONCEPT.md`.
