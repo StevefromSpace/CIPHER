@@ -5,6 +5,8 @@
 
 #include <nlohmann/json.hpp>
 
+#include <filesystem>
+#include <fstream>
 #include <iostream>
 #include <sstream>
 #include <string>
@@ -222,6 +224,51 @@ void test_request_cap_day_resets_next_day() {
     check(frontier.execute_request(request).is_ok() && fake.calls == 2, "day cap: next day allows again");
 }
 
+void test_day_cap_survives_restart() {
+    const std::filesystem::path dir = std::filesystem::temp_directory_path() / "cipher_test_frontier_usage";
+    std::filesystem::remove_all(dir);
+    std::filesystem::create_directories(dir);
+    const std::string file = (dir / "usage.txt").string();
+    long long day = 100;
+    const auto clock = [&day] { return day; };
+    cipher::FrontierConfig config = good_config();
+    config.limits.max_requests_day = 2;
+    config.usage_file = file;
+    const auto request = request_for(kHard);
+    FakeFrontier fake;
+    {
+        cipher::FrontierBackend first_run(config, fake.transport(), nullptr, clock);
+        check(first_run.execute_request(request).is_ok(), "usage file: first run request ok");
+    }
+    cipher::FrontierBackend second_run(config, fake.transport(), nullptr, clock);
+    check(second_run.execute_request(request).is_ok(), "usage file: restart allows up to the cap");
+    check(second_run.execute_request(request).status == cipher::AssistantStatus::PolicyViolation && fake.calls == 2,
+          "usage file: day cap survives a restart");
+    day = 101;
+    check(second_run.execute_request(request).is_ok() && fake.calls == 3, "usage file: next day resets");
+
+    // The slot is written before the call, so a crash or timeout mid-call still counts.
+    std::string seen_during_call;
+    cipher::FrontierBackend counting(config, [&](int, const std::string&, const std::string&, const std::string&, double) {
+        std::ifstream in(file);
+        std::getline(in, seen_during_call);
+        return fake.result;
+    }, nullptr, clock);
+    check(counting.execute_request(request).is_ok() && seen_during_call.rfind("101 2 ", 0) == 0,
+          "usage file: request counted before it is sent", seen_during_call);
+
+    { std::ofstream(file, std::ios::trunc) << "not a number\n"; }
+    cipher::FrontierBackend corrupt(config, fake.transport(), nullptr, clock);
+    check(corrupt.execute_request(request).status == cipher::AssistantStatus::PolicyViolation && fake.calls == 3,
+          "usage file: corrupt file fails closed without a call");
+
+    config.usage_file = (dir / "missing_dir" / "usage.txt").string();
+    cipher::FrontierBackend unwritable(config, fake.transport(), nullptr, clock);
+    check(unwritable.execute_request(request).status == cipher::AssistantStatus::PolicyViolation && fake.calls == 3,
+          "usage file: unwritable file fails closed without a call");
+    std::filesystem::remove_all(dir);
+}
+
 void test_byte_caps() {
     {
         FakeFrontier fake;
@@ -301,6 +348,9 @@ void test_config_keys() {
     check(!cipher::ConfigParser::load_from_string(full + "frontier_key_env = sk-abc.def\n").ok(),
           "config: a key-looking value is not an env var name");
     check(!cipher::ConfigParser::load_from_string(full + "frontier_max_bytes_day = 0\n").ok(), "config: zero cap rejected");
+    const auto usage = cipher::ConfigParser::load_from_string(full + "frontier_usage_file = C:/x/usage.txt\n");
+    check(usage.ok() && usage.config.frontier_usage_file == "C:/x/usage.txt", "config: frontier_usage_file parses");
+    check(cipher::ConfigParser::defaults().frontier_usage_file.empty(), "config: frontier_usage_file defaults off");
 }
 
 // ---- secret hygiene and serve ----
@@ -366,6 +416,22 @@ void test_serve_marks_frontier_source() {
           "serve: without allow_remote the frontier is never reached");
 }
 
+// The startup warmup only loads the local model; with the local model down it must not spend a frontier call.
+void test_serve_warmup_never_reaches_frontier() {
+    DownLocal local;
+    FakeFrontier fake;
+    cipher::FrontierBackend frontier(good_config(), fake.transport());
+    cipher::RouterBackend router(&local, &frontier, true);
+    cipher::ServeOptions options;
+    options.allow_remote = true;
+    options.warmup = true;
+    options.warmup_backend = &local;
+    std::istringstream in("");
+    std::ostringstream out;
+    cipher::run_serve(&router, in, out, 30.0, options);
+    check(fake.calls == 0, "serve: router-mode warmup goes to the local backend, never the frontier");
+}
+
 } // namespace
 
 int main() {
@@ -378,12 +444,14 @@ int main() {
     test_fallback_to_local();
     test_request_cap_session();
     test_request_cap_day_resets_next_day();
+    test_day_cap_survives_restart();
     test_byte_caps();
     test_router_capped_falls_back_local();
     test_invalid_frontier_config_fails_closed();
     test_config_keys();
     test_secret_hygiene();
     test_serve_marks_frontier_source();
+    test_serve_warmup_never_reaches_frontier();
     std::cout << "\n" << g_passes << " passed, " << g_failures << " failed\n";
     return g_failures == 0 ? 0 : 1;
 }
