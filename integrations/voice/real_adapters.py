@@ -25,13 +25,26 @@ def _need(module: str, pip_name: str):
         raise AdapterUnavailable(f"{pip_name} is not installed (optional: pip install {pip_name})") from exc
 
 
+def list_input_devices():
+    """[(index, name)] of recording devices under the default input's audio API (Windows lists each device
+    once per API); empty if sounddevice is missing or fails."""
+    try:
+        sd = _need("sounddevice", "sounddevice")
+        api = sd.query_devices(kind="input")["hostapi"]
+        return [(i, d["name"]) for i, d in enumerate(sd.query_devices())
+                if d["max_input_channels"] > 0 and d["hostapi"] == api]
+    except Exception:
+        return []
+
+
 class SoundDeviceMic:
-    def __init__(self):
+    def __init__(self, device=None):
+        """device: None = Windows default input; an int index or a name substring (sounddevice rules)."""
         import queue
         sd = _need("sounddevice", "sounddevice")
         self._q: "queue.Queue" = queue.Queue()
         try:
-            self._stream = sd.RawInputStream(samplerate=RATE, blocksize=FRAME, channels=1, dtype="int16",
+            self._stream = sd.RawInputStream(samplerate=RATE, blocksize=FRAME, channels=1, dtype="int16", device=device,
                                              callback=lambda data, *_: self._q.put(bytes(data)))
             self._stream.start()
         except Exception as exc:  # no input device, permission denied, ...

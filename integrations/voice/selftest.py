@@ -19,7 +19,7 @@ def peak_percent(frames) -> int:
     return round(peak * 100 / 32768)
 
 
-def run_selftest(mic, stt, frames: int = round(SELFTEST_SECONDS / SELFTEST_FRAME_S), write=print) -> int:
+def run_selftest(mic, stt, frames: int = round(SELFTEST_SECONDS / SELFTEST_FRAME_S), write=print, devices=()) -> int:
     """Returns 0 if the mic had signal and STT ran, else 1."""
     write(f"[selftest] recording ~{frames * SELFTEST_FRAME_S:.0f}s: speak now")
     got = [f for f in (mic.read_frame(1.0) for _ in range(frames)) if f]
@@ -27,7 +27,11 @@ def run_selftest(mic, stt, frames: int = round(SELFTEST_SECONDS / SELFTEST_FRAME
     write(f"[selftest] peak {peak}% of full scale over {len(got)} frames")
     rc = 0
     if peak < MIN_PEAK_PERCENT:
-        write("[selftest] no signal: check the mic is unmuted and is the Windows default input device")
+        write("[selftest] no signal: check the mic is unmuted (mic-mute key, Settings > Sound > Input volume)")
+        for index, name in devices:
+            write(f"[selftest]   input device {index}: {name}")
+        if devices:
+            write("[selftest] try another one with --mic-device <number> (jarvis.bat -MicDevice <number>)")
         rc = 1
     try:
         write(f"[selftest] heard: {stt.transcribe(got).strip()!r}")

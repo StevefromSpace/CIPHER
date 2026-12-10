@@ -1,10 +1,11 @@
 # One-command Jarvis launcher: voice loop over `cipher --serve` with the local claude CLI as the frontier model.
-# Usage: scripts\jarvis.bat [-TextMode] [-Wake] [-BuildDir <dir>] [-SttModel small.en]
+# Usage: scripts\jarvis.bat [-TextMode] [-Wake] [-MicDevice <number>] [-BuildDir <dir>] [-SttModel small.en]
 param(
     [string]$BuildDir = (Join-Path $env:LOCALAPPDATA 'cipher-build-final'),
     [string]$SttModel = 'small.en',
     [switch]$TextMode,
-    [switch]$Wake
+    [switch]$Wake,
+    [string]$MicDevice
 )
 
 $ErrorActionPreference = 'Stop'
@@ -35,6 +36,7 @@ if (-not (Test-Path $conf)) {
 $voiceArgs = @('-m', 'integrations.voice', '--cipher', $exe.FullName, '--config', $conf, '--stt-model', $SttModel)
 if ($TextMode) { $voiceArgs += '--text-mode' }
 if ($Wake) { $voiceArgs += '--wake' }
+if ($MicDevice) { $voiceArgs += @('--mic-device', $MicDevice) }
 $voice = Join-Path $jarvisHome 'voices\en_US-lessac-medium.onnx'
 if (Test-Path $voice) { $voiceArgs += @('--piper-model', $voice) } else { Write-Host '[jarvis] no piper voice found; using Windows SAPI' }
 

@@ -24,10 +24,15 @@ def make_safe_stream(stream):
     return stream
 
 
+def _mic_device(value: str):
+    """'2' -> 2 (device index); anything else is a name part, matched by sounddevice."""
+    return int(value) if value.strip().isdigit() else value
+
+
 def build_real(args):
     """Returns (mic, vad, stt, tts, trigger); raises AdapterUnavailable if mic/VAD/STT can't be built."""
     from . import real_adapters as ra
-    mic = ra.SoundDeviceMic()
+    mic = ra.SoundDeviceMic(getattr(args, "mic_device", None))
     try:
         vad = ra.SileroVad()
     except ra.AdapterUnavailable:
@@ -79,6 +84,8 @@ def main(argv=None) -> int:
     p.add_argument("--selftest", action="store_true",
                    help="record 3 s from the mic, print the peak level and what STT heard, then exit")
     p.add_argument("--piper-model", help="path to a Piper .onnx voice (optional)")
+    p.add_argument("--mic-device", type=_mic_device,
+                   help="input device index or name part (default: Windows default input); --selftest lists them")
     args = p.parse_args(argv)
     for stream in (sys.stdout, sys.stderr):
         make_safe_stream(stream)
@@ -94,7 +101,8 @@ def main(argv=None) -> int:
         except Exception as exc:
             print(f"[voice] selftest cannot start: {exc}", file=sys.stderr)
             return 2
-        return run_selftest(mic, stt, write=lambda m: print(m, file=sys.stderr))
+        from .real_adapters import list_input_devices
+        return run_selftest(mic, stt, write=lambda m: print(m, file=sys.stderr), devices=list_input_devices())
     if not args.cipher:
         p.error("--cipher is required unless --selftest is given")
 
