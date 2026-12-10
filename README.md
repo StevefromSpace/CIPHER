@@ -18,7 +18,7 @@ Earlier milestones added configuration and diagnostics (v0.2). Config and loggin
 - Clear error messages when the configuration file contains mistakes.
 - Sensible defaults when no configuration file is present.
 
-Persistent memory is available as opt-in REPL commands (set `memory_file` in `cipher.conf`). What is still not implemented: voice, computer control, autonomous planning, general network access. Local inference runs only through a configured loopback Ollama or an in-process llama.cpp model.
+Persistent memory is available as opt-in REPL commands (set `memory_file` in `cipher.conf`). Jarvis mode (opt-in, `docs/JARVIS_QUICKSTART.md`): a voice front-end (`scripts/jarvis.bat`), a router that hands hard or unanswerable requests to Claude through the `claude` CLI, and local abilities (time, remember/forget, notes, read-only files). What is still not implemented: computer control, autonomous planning, general network access, a Codex/OpenAI fallback. Local inference runs only through a configured loopback Ollama or an in-process llama.cpp model.
 
 ## Configuration
 
