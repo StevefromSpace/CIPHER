@@ -1,4 +1,5 @@
 #include "cipher/tutor.hpp"
+#include "cipher/text_util.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -44,14 +45,9 @@ std::string drop_dangling_label(std::string s) {
     return s;
 }
 
-std::string lower(std::string s) {
-    for (char& c : s) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
-    return s;
-}
-
 // True for text that reads as source code when spoken: a code-looking start or code-only punctuation.
 bool looks_like_code(const std::string& text) {
-    const std::string t = lower(text);
+    const std::string t = to_lower(text);
     for (const char* p : {"print(", "def ", "import ", "#include"}) {
         if (starts_with(t, 0, p)) return true;
     }
@@ -63,7 +59,7 @@ bool looks_like_code(const std::string& text) {
 
 // True for a sentence that only announces code, e.g. "Here's a simple Python script:".
 bool announces_code(const std::string& text) {
-    const std::string t = lower(text);
+    const std::string t = to_lower(text);
     if (!starts_with(t, 0, "here's") && !starts_with(t, 0, "here is") && !starts_with(t, 0, "here are")) return false;
     for (const char* w : {"script", "code", "snippet", "program"}) {
         if (t.find(w) != std::string::npos) return true;

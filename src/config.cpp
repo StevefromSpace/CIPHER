@@ -1,4 +1,5 @@
 #include "cipher/config.hpp"
+#include "cipher/text_util.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -98,15 +99,6 @@ std::string trim(const std::string& s) {
 // Returns a lower-cased copy of the string.  Only works correctly for ASCII,
 // which is sufficient for configuration key and value names.
 // ---------------------------------------------------------------------------
-std::string to_lower(const std::string& s) {
-    std::string result = s;
-    for (char& c : result) {
-        c = static_cast<char>(
-                std::tolower(static_cast<unsigned char>(c)));
-    }
-    return result;
-}
-
 // Keys whose value is stored as given. Path checks happen where the value is used.
 struct StringKey { const char* key; std::string Config::*field; };
 const StringKey kStringKeys[] = {

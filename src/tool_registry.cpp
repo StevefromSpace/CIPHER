@@ -1,4 +1,5 @@
 #include "cipher/tool_registry.hpp"
+#include "cipher/text_util.hpp"
 
 #include "cipher/cipher_core.hpp"
 #include "cipher/memory.hpp"
@@ -229,11 +230,6 @@ namespace {
 constexpr std::size_t kMemorySearchMaxHits = 5;
 constexpr std::size_t kMemorySearchMaxKeywordBytes = 64;
 
-std::string lowered(std::string text) {
-    std::transform(text.begin(), text.end(), text.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-    return text;
-}
-
 // True unless the owner's memory policy denies the action on this entry (Block or Ask both count as not allowed).
 bool memory_action_allowed(const PermissionPolicy& memory_policy, const std::string& action, const std::string& id) {
     ActionDescriptor descriptor;
@@ -256,7 +252,7 @@ void register_memory_tools(ToolRegistry& registry, const std::string& memory_fil
         RiskTier::Monitor,
         SideEffect::ReadLocal,
         [memory_file_path, memory_policy](const std::string& arguments) {
-            const std::string keyword = lowered(arguments);
+            const std::string keyword = to_lower(arguments);
             if (keyword.empty() || keyword.size() > kMemorySearchMaxKeywordBytes) {
                 throw std::runtime_error("memory.search needs a keyword of 1 to 64 bytes.");
             }
@@ -274,7 +270,7 @@ void register_memory_tools(ToolRegistry& registry, const std::string& memory_fil
         },
         // The owner sees the model-chosen keyword in the confirmation prompt.
         [](const std::string& arguments) {
-            const std::string keyword = lowered(arguments);
+            const std::string keyword = to_lower(arguments);
             if (keyword.empty() || keyword.size() > kMemorySearchMaxKeywordBytes) {
                 throw std::runtime_error("memory.search needs a keyword of 1 to 64 bytes.");
             }

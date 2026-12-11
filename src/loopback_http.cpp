@@ -1,4 +1,5 @@
 #include "cipher/loopback_http.hpp"
+#include "cipher/text_util.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -103,12 +104,6 @@ void set_socket_timeouts(SocketHandle sock, long timeout_millis) {
 }
 #endif
 
-std::string lowercase(std::string text) {
-    std::transform(text.begin(), text.end(), text.begin(),
-                   [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-    return text;
-}
-
 HttpResult make_failure(HttpOutcome outcome, const std::string& detail) {
     HttpResult result;
     result.outcome = outcome;
@@ -177,10 +172,10 @@ HttpResult parse_http_response(const std::string& raw) {
         if (colon == std::string::npos) {
             continue;
         }
-        const std::string name = lowercase(line.substr(0, colon));
+        const std::string name = to_lower(line.substr(0, colon));
         std::string value = line.substr(colon + 1);
         value.erase(0, value.find_first_not_of(" \t"));
-        if (name == "transfer-encoding" && lowercase(value).find("chunked") != std::string::npos) {
+        if (name == "transfer-encoding" && to_lower(value).find("chunked") != std::string::npos) {
             chunked = true;
         } else if (name == "content-length") {
             has_length = true;

@@ -1,5 +1,6 @@
 #include "cipher/orchestration/worktree_tools.hpp"
 #include "cipher/atomic_file.hpp"
+#include "cipher/text_util.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -18,11 +19,6 @@ namespace {
 constexpr std::uintmax_t kMaxSearchFileBytes = 256 * 1024;
 constexpr std::size_t kMaxPatternChars = 200;
 
-std::string lower(std::string text) {
-    std::transform(text.begin(), text.end(), text.begin(), [](unsigned char c) { return std::tolower(c); });
-    return text;
-}
-
 // Resolves a worktree-relative path to a canonical absolute path inside root, or throws. Rejects absolute paths,
 // drive/UNC names, "..", NUL and any ".git" component, then re-checks containment after symlink resolution.
 fs::path resolve_inside(const fs::path& root, const std::string& relative, std::string& normalized) {
@@ -32,15 +28,15 @@ fs::path resolve_inside(const fs::path& root, const std::string& relative, std::
         throw std::runtime_error("path must be relative to the worktree");
     for (const auto& part : rel) {
         if (part == "..") throw std::runtime_error("path escapes the worktree");
-        if (lower(part.string()) == ".git") throw std::runtime_error("path is inside .git");
+        if (to_lower(part.string()) == ".git") throw std::runtime_error("path is inside .git");
     }
     const fs::path full = fs::weakly_canonical(root / rel);
     const auto mismatch = std::mismatch(root.begin(), root.end(), full.begin(), full.end());
     if (mismatch.first != root.end()) throw std::runtime_error("path escapes the worktree");
-    normalized = lower(full.lexically_relative(root).generic_string());
+    normalized = to_lower(full.lexically_relative(root).generic_string());
     if (normalized == ".") normalized.clear();
     for (const auto& part : full.lexically_relative(root))
-        if (lower(part.string()) == ".git") throw std::runtime_error("path is inside .git");
+        if (to_lower(part.string()) == ".git") throw std::runtime_error("path is inside .git");
     return full;
 }
 
@@ -152,7 +148,7 @@ ToolOutcome WorktreeTools::dispatch(const ToolCall& request) {
         std::vector<std::string> names;
         for (const auto& entry : fs::directory_iterator(full)) {
             const std::string name = entry.path().filename().string();
-            if (lower(name) == ".git") continue;
+            if (to_lower(name) == ".git") continue;
             names.push_back(name + (entry.is_directory() ? "/" : ""));
         }
         std::sort(names.begin(), names.end());
@@ -169,7 +165,7 @@ ToolOutcome WorktreeTools::dispatch(const ToolCall& request) {
         std::size_t hits = 0;
         fs::recursive_directory_iterator it(full, fs::directory_options::skip_permission_denied), end;
         for (; it != end && hits < limits_.max_search_hits; ++it) {
-            if (it->is_directory() && lower(it->path().filename().string()) == ".git") {
+            if (it->is_directory() && to_lower(it->path().filename().string()) == ".git") {
                 it.disable_recursion_pending();
                 continue;
             }
