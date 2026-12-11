@@ -1,4 +1,5 @@
 #include "cipher/router_backend.hpp"
+#include "cipher/text_util.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -12,11 +13,6 @@ constexpr const char* kHardCues[] = {"step by step", "explain why", "analyze", "
                                      "implement", "refactor", "write code", "write a program", "algorithm",
                                      "prove", "derive", "essay", "in detail", "pros and cons"};
 constexpr const char* kToolCues[] = {"tool", "execute", "run the", "run a ", "browse", "search the web"};
-
-std::string lowered(std::string s) {
-    std::transform(s.begin(), s.end(), s.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-    return s;
-}
 
 template <std::size_t N>
 bool has_cue(const std::string& text, const char* const (&cues)[N]) {
@@ -41,7 +37,7 @@ std::string latest_utterance(const std::string& prompt) {
 RouteChoice choose_route(const std::string& prompt, std::size_t long_utterance_bytes) {
     const std::string text = latest_utterance(prompt);
     if (text.size() >= long_utterance_bytes) return RouteChoice::Frontier;
-    const std::string lower = lowered(text);
+    const std::string lower = to_lower(text);
     return has_cue(lower, kHardCues) || has_cue(lower, kToolCues) ? RouteChoice::Frontier : RouteChoice::Local;
 }
 

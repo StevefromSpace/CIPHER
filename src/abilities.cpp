@@ -1,4 +1,5 @@
 #include "cipher/abilities.hpp"
+#include "cipher/text_util.hpp"
 
 #include "cipher/filesystem_tools.hpp"
 #include "cipher/notes.hpp"
@@ -25,11 +26,6 @@ constexpr std::uintmax_t kMaxNoteFileBytes = 64 * 1024;
 constexpr std::size_t kMaxRecalled = 3;
 constexpr std::size_t kMaxContextWords = 6;
 
-std::string lower(std::string s) {
-    std::transform(s.begin(), s.end(), s.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-    return s;
-}
-
 std::string trim(const std::string& s, const char* chars = " \t\r\n.?!,:") {
     const auto first = s.find_first_not_of(chars);
     if (first == std::string::npos) return {};
@@ -38,7 +34,7 @@ std::string trim(const std::string& s, const char* chars = " \t\r\n.?!,:") {
 
 // When `text` (lowercased, trimmed) starts with one of `prefixes`, `rest` gets the original-case remainder.
 bool strip_prefix(const std::string& text, std::initializer_list<const char*> prefixes, std::string& rest) {
-    const std::string low = lower(text);
+    const std::string low = to_lower(text);
     for (const char* p : prefixes) {
         const std::string prefix(p);
         if (low.compare(0, prefix.size(), prefix) == 0) {
@@ -124,7 +120,7 @@ bool memory_intent(MemoryCommands* memory, const std::string& text, std::string&
 }
 
 bool clock_intent(const std::string& text, std::string& reply) {
-    const std::string low = lower(trim(text));
+    const std::string low = to_lower(trim(text));
     for (const char* q : {"what time is it", "what's the time", "what is the time", "tell me the time"}) {
         if (low.rfind(q, 0) == 0) return reply = clock_text("It's %H:%M."), true;
     }
@@ -154,7 +150,7 @@ bool notes_intent(const AbilityContext& ctx, const std::string& text, std::strin
     }
     if (strip_prefix(text, {"read my notes about ", "read my note about ", "read my notes on "}, rest)) {
         if (ctx.notes_dir.empty()) return reply = "Notes are off. Set notes_dir in cipher.conf.", true;
-        const std::string needle = lower(rest);
+        const std::string needle = to_lower(rest);
         std::error_code ec;
         std::size_t scanned = 0;
         if (!needle.empty()) {
@@ -167,7 +163,7 @@ bool notes_intent(const AbilityContext& ctx, const std::string& text, std::strin
                 std::string content((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
                 content.resize(std::min<std::size_t>(content.size(), kMaxNoteFileBytes));
                 const std::string body = note_body(content);
-                if (lower(body).find(needle) == std::string::npos) continue;
+                if (to_lower(body).find(needle) == std::string::npos) continue;
                 reply = "Your note says: " + speakable(redact_secrets(body), ctx.max_reply_bytes);
                 return true;
             }
@@ -205,7 +201,7 @@ bool handle_ability(const AbilityContext& ctx, const std::string& utterance, std
 
 std::string ability_memory_context(MemoryCommands* memory, const std::string& utterance) {
     if (memory == nullptr || utterance.size() > kMaxIntentBytes) return {};
-    std::istringstream words(lower(utterance));
+    std::istringstream words(to_lower(utterance));
     std::string word;
     std::set<std::string> ids;
     std::string context;

@@ -593,11 +593,6 @@ namespace {
 
 constexpr std::size_t kSearchSnippetBytes = 200;
 
-std::string lowered_text(std::string text) {
-    std::transform(text.begin(), text.end(), text.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-    return text;
-}
-
 // Entry text stays one line and printable so it cannot imitate a TOOL_CALL line to the model.
 std::string one_line_snippet(const std::string& content) {
     std::size_t cut = (std::min)(content.size(), kSearchSnippetBytes);
@@ -614,11 +609,11 @@ std::string one_line_snippet(const std::string& content) {
 std::string search_memory_snippets(const MemoryStore& store, const std::string& keyword,
                                    std::size_t max_hits,
                                    const std::function<bool(const MemoryEntry&)>& allowed) {
-    const std::string needle = lowered_text(keyword);
+    const std::string needle = to_lower(keyword);
     std::string hits;
     std::size_t count = 0;
     for (const MemoryEntry& entry : store.all()) {
-        if (lowered_text(entry.id + "\n" + entry.category + "\n" + entry.content).find(needle) == std::string::npos) continue;
+        if (to_lower(entry.id + "\n" + entry.category + "\n" + entry.content).find(needle) == std::string::npos) continue;
         if (!allowed(entry)) continue;
         if (++count > max_hits) break;
         hits += one_line_snippet(entry.id) + " [" + one_line_snippet(entry.category) + "]: " +
