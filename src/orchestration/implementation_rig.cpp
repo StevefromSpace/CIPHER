@@ -1,5 +1,6 @@
 #include "cipher/orchestration/implementation_rig.hpp"
 
+#include "cipher/orchestration/codex_executor.hpp"
 #include "cipher/orchestration/executable_resolver.hpp"
 #include "cipher/orchestration/qa_profile.hpp"
 
@@ -43,12 +44,19 @@ ImplementationRig::ImplementationRig(const RigConfig& config, int issue, const s
     allocator_ = std::make_unique<WorktreeAllocator>(config.worktree_root, *backend_);
     const bool local = config.agent == "local";
     if (local && !config.local_backend) throw std::runtime_error("orchestration_agent=local has no backend");
-    const std::string family = local ? config.local_family : "claude";
+    const bool codex = config.agent == "codex";
+    const std::string family = local ? config.local_family : codex ? "codex" : "claude";
     std::string agent_task = task;
     if (local) {
         local_backend_ = config.local_backend;
         agent_ = std::make_unique<LocalToolAgent>(*local_backend_, kLocalTimeoutSeconds, kLocalPromptChars);
         agent_task = with_prior_evidence(task, config.worktree_root / ("evidence-" + std::to_string(issue) + ".log"));
+    } else if (codex) {
+        const std::string exe = find_codex_executable();
+        if (exe.empty()) throw std::runtime_error("orchestration_agent=codex: codex executable not found");
+        // Neutral cwd: codex reads nothing from the worktree itself; it sees files only through proposed fs.read calls.
+        agent_ = std::make_unique<CodexToolAgent>(runner_, exe, config.model,
+                                                  std::filesystem::temp_directory_path().string(), kClaudeTimeoutMs);
     } else {
         agent_ = std::make_unique<ClaudeToolAgent>(runner_, resolve_executable_on_path("claude"), config.model,
                                                    config.max_budget_usd, kClaudeTimeoutMs);

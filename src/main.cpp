@@ -252,6 +252,11 @@ int main(int argc, char** argv) {
                 rig.model = cfg.orchestration_model;
                 rig.max_budget_usd = cfg.orchestration_budget;
                 rig.qa_profiles = cfg.orchestration_qa;
+                if (cfg.orchestration_agent == "codex") {
+                    rig.agent = "codex";
+                    // the default model name is Claude's; codex then uses its own CLI default
+                    if (cfg.orchestration_model == "haiku") rig.model.clear();
+                }
                 if (cfg.orchestration_agent == "local") {
                     rig.agent = "local";
                     rig.local_backend = backend.get();

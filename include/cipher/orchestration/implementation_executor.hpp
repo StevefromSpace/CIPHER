@@ -51,6 +51,20 @@ private:
     double total_cost_usd_ = 0.0;
 };
 
+// Same JSON tool protocol as ClaudeToolAgent, over `codex exec` (read-only sandbox, tools off) in a neutral
+// directory: codex only proposes tool calls; WorktreeTools applies them. Empty model = the codex CLI default.
+class CodexToolAgent final : public ToolAgent {
+public:
+    CodexToolAgent(ProcessRunner& runner, std::string codex_executable, std::string model,
+                   std::string working_directory, int timeout_ms);
+    AgentStep next(const std::string& task, const std::vector<ToolTurn>& transcript) override;
+
+private:
+    ProcessRunner& runner_;
+    std::string codex_executable_, model_, working_directory_;
+    int timeout_ms_;
+};
+
 // Parses one agent reply (pure, throws std::runtime_error on anything malformed).
 AgentStep parse_agent_reply(const std::string& text);
 

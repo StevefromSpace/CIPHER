@@ -195,8 +195,8 @@ ConfigResult parse_lines(std::istream& stream) {
             result.config.orchestration_budget = value;
 
         } else if (key == "orchestration_agent") {
-            if (value != "claude" && value != "local") {
-                result.errors.push_back({line_number, "Invalid orchestration_agent '" + value + "'. Use claude or local."});
+            if (value != "claude" && value != "local" && value != "codex") {
+                result.errors.push_back({line_number, "Invalid orchestration_agent '" + value + "'. Use claude, codex or local."});
             } else {
                 result.config.orchestration_agent = value;
             }
