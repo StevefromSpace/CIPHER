@@ -1,5 +1,7 @@
 #include "cipher/notes.hpp"
 
+#include "cipher/atomic_file.hpp"
+
 #include <chrono>
 #include <ctime>
 #include <filesystem>
@@ -91,21 +93,8 @@ NoteResult NotesExporter::write(const std::string& source, const std::vector<std
         return result;
     }
 
-    const fs::path temp = target.string() + ".tmp";
-    {
-        std::ofstream out(temp, std::ios::binary | std::ios::trunc);
-        out << content;
-        out.flush();
-        if (!out) {
-            fs::remove(temp, ec);
-            result.error = "could not write note";
-            return result;
-        }
-    }
-    fs::rename(temp, target, ec);
-    if (ec) {
-        fs::remove(temp, ec);
-        result.error = "could not finalize note";
+    if (!write_file_atomically(target.string(), content)) {
+        result.error = "could not write note";
         return result;
     }
     result.ok = true;
