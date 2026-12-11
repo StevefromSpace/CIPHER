@@ -2,7 +2,7 @@
 #define CIPHER_CODEX_CLI_TRANSPORT_HPP
 
 #include "cipher/frontier_backend.hpp"
-#include "cipher/orchestration/process_runner.hpp"
+#include "cipher/orchestration/codex_executor.hpp"
 
 #include <cstddef>
 #include <string>
@@ -17,15 +17,9 @@ inline constexpr const char* kCodexCliPersona =
     "emoji. Never say you are Codex or ChatGPT or name the model or company behind you; if asked, say you are "
     "CIPHER. Answer from your own knowledge; do not run commands or read files.";
 
-/** Text of the last agent message in `codex exec --json` output; empty when the turn failed or none was sent. */
-std::string parse_codex_jsonl(const std::string& stdout_text);
-
-/**
- * Path of the native codex executable: `codex.exe` (Windows) or `codex` on PATH, else on Windows the binary
- * inside a global npm install (%APPDATA%\npm), since the npm `codex.cmd` shim cannot be launched without a shell.
- * Empty when not found.
- */
-std::string find_codex_executable();
+// Runner, argv and JSONL parsing live in the orchestration layer, shared with the coding pipeline's Codex agent.
+using orchestration::find_codex_executable;
+using orchestration::parse_codex_jsonl;
 
 /**
  * Frontier transport that runs `codex exec` (read-only sandbox, shell and other tools disabled, no user config,

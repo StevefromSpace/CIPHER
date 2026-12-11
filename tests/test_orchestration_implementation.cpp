@@ -201,6 +201,28 @@ void test_claude_agent() {
     check(throws_runtime([&] { broken.next("task", {}); }) && failing.calls == 1, "claude agent: failed claude throws, no retry");
 }
 
+void test_codex_agent() {
+    FakeRunner runner;
+    runner.next.stdout_text =
+        "{\"type\":\"thread.started\"}\n"
+        "{\"type\":\"item.completed\",\"item\":{\"type\":\"agent_message\",\"text\":\"{\\\"tool\\\":\\\"fs.read\\\",\\\"path\\\":\\\"README.md\\\"}\"}}\n";
+    CodexToolAgent agent(runner, "codex.exe", "", "C:/neutral", 1000);
+    const AgentStep step = agent.next("task", {});
+    check(!step.done && step.call.tool == "fs.read" && step.call.path == "README.md" && runner.calls == 1,
+          "codex agent: parses proposed tool call");
+    const auto& a = runner.last_argv;
+    bool read_only = false, in_neutral = false, has_model = false;
+    for (std::size_t i = 0; i + 1 < a.size(); ++i) {
+        read_only = read_only || (a[i] == "--sandbox" && a[i + 1] == "read-only");
+        in_neutral = in_neutral || (a[i] == "-C" && a[i + 1] == "C:/neutral");
+        has_model = has_model || a[i] == "--model";
+    }
+    check(read_only && in_neutral && !has_model && a.back().find("TASK: task") != std::string::npos,
+          "codex agent: read-only, neutral cwd, default model, protocol prompt");
+    runner.next.stdout_text = "{\"type\":\"turn.failed\",\"error\":{\"message\":\"x\"}}\n";
+    check(throws_runtime([&] { agent.next("task", {}); }) && runner.calls == 2, "codex agent: failed turn throws, no retry");
+}
+
 // ---- executor integration (real git, real files) ----------------------------------------------------------------
 
 class ScriptedAgent final : public ToolAgent {
@@ -613,6 +635,7 @@ int main() {
     test_tools();
     test_parse();
     test_claude_agent();
+    test_codex_agent();
     test_end_to_end();
     test_failures();
     test_docs_policy();

@@ -238,6 +238,8 @@ static void test_orchestration_agent_local_needs_a_backend() {
           "orchestration_agent: local without a backend fails closed", "accepted");
     check(!cipher::ConfigParser::load_from_string("orchestration_agent = gpt\n").ok(),
           "orchestration_agent: unknown value rejected", "accepted");
+    check(cipher::ConfigParser::load_from_string("orchestration_agent = codex\n").ok(),
+          "orchestration_agent: codex accepted without a local backend", "rejected");
 }
 
 static void test_ollama_model_default_parses_and_rejects_empty() {
