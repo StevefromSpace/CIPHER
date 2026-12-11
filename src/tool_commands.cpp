@@ -1,4 +1,5 @@
 #include "cipher/tool_commands.hpp"
+#include "cipher/text_util.hpp"
 
 #include "cipher/filesystem_tools.hpp"
 
@@ -14,15 +15,6 @@ const char* const USAGE_TEXT =
     "  tool list            List the available tools and their risk tiers\n"
     "  tool <id> [args]     Run a tool (permission is checked first)\n"
     "  tool log             Show this session's tool attempts (arguments are not shown)";
-
-std::string trim(const std::string& value) {
-    const auto first = value.find_first_not_of(" \t\r\n");
-    if (first == std::string::npos) {
-        return {};
-    }
-    const auto last = value.find_last_not_of(" \t\r\n");
-    return value.substr(first, last - first + 1);
-}
 
 // Splits "word rest of text" into the first word and the trimmed remainder.
 void split_first_word(const std::string& text, std::string& word, std::string& rest) {

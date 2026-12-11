@@ -36,7 +36,7 @@ if (-not (Test-Path $conf)) {
         "frontier_usage_file=$usage"
     ) + $(if ($Frontier -eq 'codex') { @('frontier_transport=codex_cli') } else { @('frontier_transport=claude_cli', 'frontier_model=haiku') }) |
         Set-Content -Path $conf -Encoding ascii
-    Write-Host "[jarvis] created $conf"
+    Write-Host "[cipher] created $conf"
 }
 
 $voiceArgs = @('-m', 'integrations.voice', '--cipher', $exe.FullName, '--config', $conf, '--stt-model', $SttModel)
@@ -44,7 +44,7 @@ if ($TextMode) { $voiceArgs += '--text-mode' }
 if ($Wake) { $voiceArgs += '--wake' }
 if ($MicDevice) { $voiceArgs += @('--mic-device', $MicDevice) }
 $voice = Join-Path $jarvisHome 'voices\en_US-lessac-medium.onnx'
-if (Test-Path $voice) { $voiceArgs += @('--piper-model', $voice) } else { Write-Host '[jarvis] no piper voice found; using Windows SAPI' }
+if (Test-Path $voice) { $voiceArgs += @('--piper-model', $voice) } else { Write-Host '[cipher] no piper voice found; using Windows SAPI' }
 
 Push-Location $root
 try { python @voiceArgs } finally { Pop-Location }
