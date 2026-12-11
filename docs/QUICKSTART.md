@@ -1,16 +1,16 @@
-# Jarvis quickstart (frontier-optional, DECISIONS 28)
+# CIPHER quickstart (frontier-optional, DECISIONS 28)
 
 Runs `cipher --serve` with the local `claude` or `codex` CLI as the frontier model. No key, no proxy, no new dependency.
 
 ## One command
 
 ```
-scripts\jarvis.bat            # voice, push-to-talk off, piper voice if present
-scripts\jarvis.bat -Wake      # press Enter, then speak
-scripts\jarvis.bat -TextMode  # typed input, printed replies, no audio
+scripts\cipher.bat            # voice, push-to-talk off, piper voice if present
+scripts\cipher.bat -Wake      # press Enter, then speak
+scripts\cipher.bat -TextMode  # typed input, printed replies, no audio
 ```
 
-Options: `-BuildDir <dir>` (default `%LOCALAPPDATA%\cipher-build-final`), `-SttModel` (default `small.en`), `-Frontier auto|claude|codex` (default `auto`: claude if on PATH, else codex; only used when the preset is created). The script needs `claude` or `codex` on PATH, creates `%USERPROFILE%\cipher-jarvis\cipher.conf` from the frontier-only preset below if missing, uses `%USERPROFILE%\cipher-jarvis\voices\en_US-lessac-medium.onnx` (Piper) when present, else Windows SAPI. Replies are printed as `CIPHER: <text>` as well as spoken. The frontier persona is CIPHER (short spoken sentences, never names the model). Not verified on live audio hardware.
+Options: `-BuildDir <dir>` (default `%LOCALAPPDATA%\cipher-build-final`), `-SttModel` (default `small.en`), `-Frontier auto|claude|codex` (default `auto`: claude if on PATH, else codex; only used when the preset is created). The script needs `claude` or `codex` on PATH, creates `%USERPROFILE%\cipher-home\cipher.conf` from the frontier-only preset below if missing, uses `%USERPROFILE%\cipher-home\voices\en_US-lessac-medium.onnx` (Piper) when present, else Windows SAPI. Replies are printed as `CIPHER: <text>` as well as spoken. The frontier persona is CIPHER (short spoken sentences, never names the model). Not verified on live audio hardware.
 
 ## Config (`cipher.conf` in the folder you run from)
 
@@ -21,7 +21,7 @@ serve_profile=assistant
 router=on
 frontier_transport=claude_cli
 frontier_model=haiku
-notes_dir=C:/Users/you/cipher-jarvis/notes
+notes_dir=C:/Users/you/cipher-home/notes
 ```
 
 Codex instead of Claude: install it (`npm i -g @openai/codex`), run `codex login` once, and use `frontier_transport=codex_cli` (drop `frontier_model` to use the Codex default). CIPHER runs `codex exec` read-only with the shell and other tools disabled, no user config and no session files, from the temp folder. It finds the npm install on its own even though the npm `codex.cmd` shim is not launchable without a shell. Fake-runner tests only until a logged-in live call is checked.
@@ -38,12 +38,12 @@ Expected: `{"id":"1","source":"frontier","status":"ok","text":"..."}`. Verified 
 
 ## What you can say (abilities, on by default in the launcher preset)
 
-Handled locally, no model call, `jarvis_abilities=on`:
+Handled locally, no model call, `cipher_abilities=on`:
 
 - "what time is it" / "what's the date"
 - "remember that <fact>", "what do you remember about <word>", "forget <word>" (stored in `memory.txt`; `memory_deny=share *` keeps memories off the frontier)
 - "take a note <text>", "read my notes about <word>" (notes folder, secrets redacted)
-- "read file <name>" (read-only, only inside `%USERPROFILE%\cipher-jarvis\files`, 64 KiB cap)
+- "read file <name>" (read-only, only inside `%USERPROFILE%\cipher-home\files`, 64 KiB cap)
 
 Anything else goes to the model. Commands match fixed starting phrases, so rephrase if it falls through to the model. It cannot run commands, write files, browse, or control the computer. These are not built and need an owner permission design.
 
@@ -51,7 +51,7 @@ Anything else goes to the model. Commands match fixed starting phrases, so rephr
 
 - Lean CLI flags are always passed. Measured: default call 86K tokens, $0.69; lean call on haiku 7.7K tokens, $0.0015.
 - Caps (defaults): 20 requests/session, 100/day, 40000/200000 bytes. Logs hold byte counts only, never prompt or reply.
-- Each Jarvis run is a new session. The day caps survive restarts only with `frontier_usage_file` set (the launcher preset sets `frontier_usage.txt`). If that file is damaged, Jarvis refuses frontier calls: delete it to reset the day count.
+- Each CIPHER run is a new session. The day caps survive restarts only with `frontier_usage_file` set (the launcher preset sets `frontier_usage.txt`). If that file is damaged, CIPHER refuses frontier calls: delete it to reset the day count.
 - Owner must confirm that using a subscription plan through the CLI is allowed by the provider's terms.
 
 ## Other pieces

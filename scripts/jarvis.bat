@@ -1,2 +1,3 @@
 @echo off
-powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0jarvis.ps1" %*
+rem Old name, kept so existing shortcuts work. Use cipher.bat.
+call "%~dp0cipher.bat" %*

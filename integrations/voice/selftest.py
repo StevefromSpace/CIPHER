@@ -31,7 +31,7 @@ def run_selftest(mic, stt, frames: int = round(SELFTEST_SECONDS / SELFTEST_FRAME
         for index, name in devices:
             write(f"[selftest]   input device {index}: {name}")
         if devices:
-            write("[selftest] try another one with --mic-device <number> (jarvis.bat -MicDevice <number>)")
+            write("[selftest] try another one with --mic-device <number> (cipher.bat -MicDevice <number>)")
         rc = 1
     try:
         write(f"[selftest] heard: {stt.transcribe(got).strip()!r}")

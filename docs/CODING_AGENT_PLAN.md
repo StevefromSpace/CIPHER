@@ -21,11 +21,11 @@ issue in a scratch repository:
 ## Checklist
 
 - [x] Shared atomic file write with fsync (#152, closes audit L4).
-- [x] Jarvis frontier via Codex: `frontier_transport=codex_cli`, launcher `-Frontier codex` (#153).
+- [x] CIPHER frontier via Codex: `frontier_transport=codex_cli`, launcher `-Frontier codex` (#153).
 - [ ] Codex agent for the pipeline: `orchestration_agent=codex` -> `CodexToolAgent` (same JSON protocol as
       `ClaudeToolAgent`), shared `codex exec` runner in `cipher_orchestration`, fake-runner tests.
 - [ ] Owner runs `codex login` once (blocks every live Codex check).
-- [ ] Live check 1: one Jarvis question through Codex; record tokens from `turn.completed.usage`.
+- [ ] Live check 1: one CIPHER question through Codex; record tokens from `turn.completed.usage`.
 - [ ] Live check 2: one Codex `job` run on a throwaway issue to CI green; record call count; close the PR unmerged.
 - [ ] Refactor pass from a ranked audit, one behaviour-preserving PR each (largest files first:
       `src/memory.cpp`, `src/config.cpp`, `src/orchestration/process_runner.cpp`, `src/serve_mode.cpp`).

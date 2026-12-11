@@ -32,11 +32,11 @@ struct ServeOptions {
     bool allow_remote = false;         // true only with the router: requests may be answered by the frontier
     IAssistantBackend* warmup_backend = nullptr; // router mode: warm the local model directly, never the frontier
     MemoryCommands* memory = nullptr;  // optional; only tutor_<session>_topic/_level are written
-    // jarvis_abilities = on: local intents (time, memory, notes, read file) answered without a model,
+    // cipher_abilities = on: local intents (time, memory, notes, read file) answered without a model,
     // and relevant shareable memories added to the prompt. Off = unchanged behaviour.
-    bool jarvis = false;
+    bool abilities = false;
     std::string notes_dir;             // notes_dir; empty = note intents off
-    std::string files_dir;             // jarvis_files_dir; empty = read file off
+    std::string files_dir;             // cipher_files_dir; empty = read file off
     std::string memory_file;           // never readable through read file
 };
 

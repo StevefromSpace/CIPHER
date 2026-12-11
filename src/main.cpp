@@ -180,9 +180,9 @@ int main(int argc, char** argv) {
         serve_options.max_reply_bytes = static_cast<std::size_t>(cfg.tutor_max_reply_bytes);
         serve_options.warmup = cfg.serve_warmup;
         serve_options.memory = &memory;
-        serve_options.jarvis = cfg.jarvis_abilities;
+        serve_options.abilities = cfg.cipher_abilities;
         serve_options.notes_dir = cfg.notes_dir;
-        serve_options.files_dir = cfg.jarvis_files_dir;
+        serve_options.files_dir = cfg.cipher_files_dir;
         serve_options.memory_file = cfg.memory_file;
         // Opt-in router (router = on): hard prompts may go to the loopback frontier proxy, everything else stays local.
         // Config already guarantees port, model and a local backend; the key is checked here so startup fails closed.

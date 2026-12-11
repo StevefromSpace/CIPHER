@@ -397,11 +397,16 @@ static void test_model_tool_calls_defaults_off_and_parses_bool() {
           "Expected an error on line 1 for 'yes'");
 }
 
-static void test_jarvis_keys() {
-    check(!cipher::ConfigParser::defaults().jarvis_abilities, "jarvis_abilities default: off", "expected off");
-    const cipher::ConfigResult on = cipher::ConfigParser::load_from_string("jarvis_abilities = on\njarvis_files_dir = C:/docs\n");
-    check(on.ok() && on.config.jarvis_abilities && on.config.jarvis_files_dir == "C:/docs", "jarvis keys stored", "not stored");
-    check(!cipher::ConfigParser::load_from_string("jarvis_abilities = yes\n").ok(), "jarvis_abilities rejects yes", "accepted");
+static void test_ability_keys() {
+    {
+        auto old = cipher::ConfigParser::load_from_string("jarvis_abilities = on\njarvis_files_dir = C:/x\n");
+        check(old.ok() && old.config.cipher_abilities && old.config.cipher_files_dir == "C:/x",
+              "config: old jarvis_* keys still accepted", "rejected");
+    }
+    check(!cipher::ConfigParser::defaults().cipher_abilities, "cipher_abilities default: off", "expected off");
+    const cipher::ConfigResult on = cipher::ConfigParser::load_from_string("cipher_abilities = on\ncipher_files_dir = C:/docs\n");
+    check(on.ok() && on.config.cipher_abilities && on.config.cipher_files_dir == "C:/docs", "cipher keys stored", "not stored");
+    check(!cipher::ConfigParser::load_from_string("cipher_abilities = yes\n").ok(), "cipher_abilities rejects yes", "accepted");
 }
 
 static void test_serve_warmup() {
@@ -632,7 +637,7 @@ int main() {
     test_llama_upper_bounds_and_directory_path();
     test_model_tool_calls_defaults_off_and_parses_bool();
     test_serve_warmup();
-    test_jarvis_keys();
+    test_ability_keys();
     test_tutor_limits();
     test_load_from_string_unknown_key();
     test_load_from_string_invalid_log_level();

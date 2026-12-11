@@ -138,7 +138,7 @@ public:
     bool is_available() override { return false; }
 };
 
-// Jarvis on weak hardware: no local model running, the frontier still answers (simple prompts too).
+// CIPHER on weak hardware: no local model running, the frontier still answers (simple prompts too).
 void test_frontier_answers_when_local_is_down() {
     DownLocal local;
     FakeFrontier fake;
