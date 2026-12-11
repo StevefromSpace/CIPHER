@@ -118,6 +118,8 @@ log_level = info
 #                                  no frontier_port; frontier_model optional, passed as --model). Opt-in.
 #                                  NOTE: using a subscription plan via the CLI may be subject to provider
 #                                  terms; confirm before first live use.
+#                                  codex_cli: run `codex exec` instead (read-only sandbox, shell and other
+#                                  tools off, no user config, temp-folder cwd). Needs `codex login` once.
 #   frontier_key_env               NAME of the env var holding the key (default: CIPHER_FRONTIER_API_KEY)
 #   frontier_max_requests_session  (default: 20)    frontier_max_requests_day  (default: 100)
 #   frontier_max_bytes_session     (default: 40000) frontier_max_bytes_day     (default: 200000)

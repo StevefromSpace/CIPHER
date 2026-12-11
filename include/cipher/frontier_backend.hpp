@@ -19,7 +19,7 @@ struct FrontierLimits {
 };
 
 struct FrontierConfig {
-    bool cli{false};  // true: frontier_transport = claude_cli; port, model and key are not required
+    bool cli{false};  // true: frontier_transport = claude_cli or codex_cli; port, model and key are not required
     int port{0};
     std::string model;
     std::string api_key;  // read from an environment variable by the caller; never logged

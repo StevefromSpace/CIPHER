@@ -1,11 +1,13 @@
-# One-command Jarvis launcher: voice loop over `cipher --serve` with the local claude CLI as the frontier model.
-# Usage: scripts\jarvis.bat [-TextMode] [-Wake] [-MicDevice <number>] [-BuildDir <dir>] [-SttModel small.en]
+# One-command Jarvis launcher: voice loop over `cipher --serve` with the local claude or codex CLI as the frontier model.
+# Usage: scripts\jarvis.bat [-TextMode] [-Wake] [-MicDevice <number>] [-Frontier auto|claude|codex] [-BuildDir <dir>] [-SttModel small.en]
 param(
     [string]$BuildDir = (Join-Path $env:LOCALAPPDATA 'cipher-build-final'),
     [string]$SttModel = 'small.en',
     [switch]$TextMode,
     [switch]$Wake,
-    [string]$MicDevice
+    [string]$MicDevice,
+    [ValidateSet('auto', 'claude', 'codex')]
+    [string]$Frontier = 'auto'  # only used when the preset cipher.conf is first created
 )
 
 $ErrorActionPreference = 'Stop'
@@ -14,7 +16,10 @@ $jarvisHome = Join-Path $env:USERPROFILE 'cipher-jarvis'
 
 $exe = Get-ChildItem -Path $BuildDir -Filter cipher.exe -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
 if (-not $exe) { throw "cipher.exe not found under $BuildDir. Build first (scripts\verify.ps1 -BuildDir <dir>) or pass -BuildDir." }
-if (-not (Get-Command claude -ErrorAction SilentlyContinue)) { throw "'claude' is not on PATH. Install the Claude CLI and log in once." }
+$hasClaude = [bool](Get-Command claude -ErrorAction SilentlyContinue)
+$hasCodex = [bool](Get-Command codex -ErrorAction SilentlyContinue)
+if (-not ($hasClaude -or $hasCodex)) { throw "Neither 'claude' nor 'codex' is on PATH. Install one CLI and log in once." }
+if ($Frontier -eq 'auto') { $Frontier = if ($hasClaude) { 'claude' } else { 'codex' } }
 
 New-Item -ItemType Directory -Force -Path $jarvisHome, (Join-Path $jarvisHome 'notes'), (Join-Path $jarvisHome 'files') | Out-Null
 $conf = Join-Path $jarvisHome 'cipher.conf'
@@ -26,10 +31,11 @@ if (-not (Test-Path $conf)) {
     $usage = (Join-Path $jarvisHome 'frontier_usage.txt') -replace '\\', '/'
     @(
         'ollama_port=11434', 'ollama_model=qwen2.5:3b', 'serve_profile=assistant', 'router=on',
-        'frontier_transport=claude_cli', 'frontier_model=haiku', "notes_dir=$notes",
+        "notes_dir=$notes",
         'jarvis_abilities=on', "memory_file=$mem", 'memory_deny=share *', "jarvis_files_dir=$files",
         "frontier_usage_file=$usage"
-    ) | Set-Content -Path $conf -Encoding ascii
+    ) + $(if ($Frontier -eq 'codex') { @('frontier_transport=codex_cli') } else { @('frontier_transport=claude_cli', 'frontier_model=haiku') }) |
+        Set-Content -Path $conf -Encoding ascii
     Write-Host "[jarvis] created $conf"
 }
 
