@@ -22,7 +22,7 @@ For full architectural diagrams and long-term philosophical context, see [ARCHIT
 12. [Replaceable Assistant Capability Providers](#12-replaceable-assistant-capability-providers-assistant-interoperability-architecture-openclaw-dodaios-openvoiceos-leon)
 13. [Clean-Room Multi-Agent Source Intelligence Extraction](#13-clean-room-multi-agent-source-intelligence-extraction-risk-tiered-permission-policy-and-defense-in-depth-loopback-hardening)
 14. [Operation Hardening Gate: Comprehensive Multi-Agent Security Isolation and Zero-Trust Loopback Boundaries](#14-operation-hardening-gate-comprehensive-multi-agent-security-isolation-and-zero-trust-loopback-boundaries)
-28. [Local-first, frontier-optional (Jarvis mode)](#28-local-first-frontier-optional-jarvis-mode-owner-decision-proposal)
+28. [Local-first, frontier-optional (assistant mode)](#28-local-first-frontier-optional-cipher-mode-owner-decision-proposal)
 
 ---
 
@@ -419,20 +419,20 @@ For full architectural diagrams and long-term philosophical context, see [ARCHIT
 
 ---
 
-### 28. Local-first, frontier-optional (Jarvis mode) (Owner Decision, Proposal)
+### 28. Local-first, frontier-optional (assistant mode) (Owner Decision, Proposal)
 
-- **Status:** Accepted as direction (2026-12-08, owner). No code yet. Plan in [JARVIS_PLAN.md](JARVIS_PLAN.md).
+- **Status:** Accepted as direction (2026-12-08, owner). No code yet. Plan in [ASSISTANT_PLAN.md](ASSISTANT_PLAN.md).
 - **Owner statement (2026-12-08):** "local-first is preferred but I am limited by my hardware so using claude model or openai model for now is okay, a jarvis but it will evolve to local as soon as I have money to upgrade".
 - **Decision:** Frontier models may be used at runtime as an optional backend chosen by a router: Claude through the `claude` CLI or a Codex plan, or an OpenAI-compatible loopback proxy. Off by default. The local model is always the offline fallback. CIPHER core, tests, and startup never require a frontier model.
 - **Supersedes:** the scope of decision 26 ("backup only after local failure") only where the owner enables router mode. With router mode off, decision 26 applies unchanged.
 - **Keeps:** no secrets in the repo or logs; loopback-only for CIPHER's own network use; hard budget and request caps; no live calls in CI; no new dependencies; the owner approves a budget before the first live use.
 - **Migration path:** as hardware improves, the router default flips to local with zero API change. Frontier becomes an opt-in extra, then can be removed.
 - **Still forbidden:** a frontier model as a hard startup or test dependency; on by default; secrets in `cipher.conf`, repo, or logs; logging prompt or reply text (byte counts only); direct non-loopback network calls from CIPHER core; unbounded spend; a frontier reply bypassing the tool permission tiers; live calls in CI; a new dependency to reach the provider.
-- **Consequence:** decisions 1 and 3 still hold: local remains the target and the always-available path. Code waits for the owner approvals listed in JARVIS_PLAN.md section 6.
+- **Consequence:** decisions 1 and 3 still hold: local remains the target and the always-available path. Code waits for the owner approvals listed in ASSISTANT_PLAN.md section 6.
 
-### 29. Jarvis local abilities: user-triggered writes (Lead Decision, owner to review)
+### 29. CIPHER local abilities: user-triggered writes (Lead Decision, owner to review)
 
-- **Status:** Implemented in PR #143 (opt-in `jarvis_abilities=on`). Lead call while the owner was away; owner may reverse.
+- **Status:** Implemented in PR #143 (opt-in `cipher_abilities=on`). Lead call while the owner was away; owner may reverse.
 - **Decision:** Spoken commands (remember, forget, take a note, read file) act directly and skip the owner-confirm step. That step covers model-proposed tools only; these are the owner's own utterances and write only to the existing memory and notes stores under their policies.
 - **Memory and the frontier:** up to 3 matching memories are added to model prompts. `memory_deny = share *` (set by the launcher preset) keeps all memory off the frontier. Without it, remembered facts can leave the machine.
 - **Limits:** fixed-prefix phrase matching; read-only file access inside one allowlisted folder, 64 KiB cap, redacted. No shell, no file writes, no computer control; those need an owner permission design.
@@ -440,5 +440,5 @@ For full architectural diagrams and long-term philosophical context, see [ARCHIT
 ### 30. Frontier day caps persist across restarts and fail closed (Lead Decision, owner to review)
 
 - **Status:** Implemented in PR #147 (opt-in `frontier_usage_file`; the launcher preset sets it). Cap values unchanged (20/session, 100/day, 40000/200000 bytes).
-- **Why:** every Jarvis run starts a new `cipher --serve`, so in-memory day caps were really per-run caps.
+- **Why:** every CIPHER run starts a new `cipher --serve`, so in-memory day caps were really per-run caps.
 - **Decision:** a request is counted in the file before it is sent. If the file is damaged or cannot be written, the frontier is refused (the user hears the polite fallback) rather than reset to zero; deleting the file resets the day count. Two processes sharing the file may lose one update, so the cap can overshoot by about one request. The `--serve` warmup now goes to the local backend only and never spends a frontier call.

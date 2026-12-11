@@ -1,5 +1,5 @@
-# One-command Jarvis launcher: voice loop over `cipher --serve` with the local claude or codex CLI as the frontier model.
-# Usage: scripts\jarvis.bat [-TextMode] [-Wake] [-MicDevice <number>] [-Frontier auto|claude|codex] [-BuildDir <dir>] [-SttModel small.en]
+# One-command CIPHER launcher: voice loop over `cipher --serve` with the local claude or codex CLI as the frontier model.
+# Usage: scripts\cipher.bat [-TextMode] [-Wake] [-MicDevice <number>] [-Frontier auto|claude|codex] [-BuildDir <dir>] [-SttModel small.en]
 param(
     [string]$BuildDir = (Join-Path $env:LOCALAPPDATA 'cipher-build-final'),
     [string]$SttModel = 'small.en',
@@ -12,7 +12,10 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
-$jarvisHome = Join-Path $env:USERPROFILE 'cipher-jarvis'
+$cipherHome = Join-Path $env:USERPROFILE 'cipher-home'
+# Older installs used ~/cipher-jarvis; keep using it if it exists (config, notes, memory live there).
+$oldHome = Join-Path $env:USERPROFILE 'cipher-jarvis'
+if ((Test-Path $oldHome) -and -not (Test-Path $cipherHome)) { $cipherHome = $oldHome }
 
 $exe = Get-ChildItem -Path $BuildDir -Filter cipher.exe -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
 if (-not $exe) { throw "cipher.exe not found under $BuildDir. Build first (scripts\verify.ps1 -BuildDir <dir>) or pass -BuildDir." }
@@ -21,18 +24,18 @@ $hasCodex = [bool](Get-Command codex -ErrorAction SilentlyContinue)
 if (-not ($hasClaude -or $hasCodex)) { throw "Neither 'claude' nor 'codex' is on PATH. Install one CLI and log in once." }
 if ($Frontier -eq 'auto') { $Frontier = if ($hasClaude) { 'claude' } else { 'codex' } }
 
-New-Item -ItemType Directory -Force -Path $jarvisHome, (Join-Path $jarvisHome 'notes'), (Join-Path $jarvisHome 'files') | Out-Null
-$conf = Join-Path $jarvisHome 'cipher.conf'
+New-Item -ItemType Directory -Force -Path $cipherHome, (Join-Path $cipherHome 'notes'), (Join-Path $cipherHome 'files') | Out-Null
+$conf = Join-Path $cipherHome 'cipher.conf'
 if (-not (Test-Path $conf)) {
     # Frontier-only preset: Ollama is not required (the router falls back to the frontier when it is down).
-    $notes = (Join-Path $jarvisHome 'notes') -replace '\\', '/'
-    $files = (Join-Path $jarvisHome 'files') -replace '\\', '/'
-    $mem = (Join-Path $jarvisHome 'memory.txt') -replace '\\', '/'
-    $usage = (Join-Path $jarvisHome 'frontier_usage.txt') -replace '\\', '/'
+    $notes = (Join-Path $cipherHome 'notes') -replace '\\', '/'
+    $files = (Join-Path $cipherHome 'files') -replace '\\', '/'
+    $mem = (Join-Path $cipherHome 'memory.txt') -replace '\\', '/'
+    $usage = (Join-Path $cipherHome 'frontier_usage.txt') -replace '\\', '/'
     @(
         'ollama_port=11434', 'ollama_model=qwen2.5:3b', 'serve_profile=assistant', 'router=on',
         "notes_dir=$notes",
-        'jarvis_abilities=on', "memory_file=$mem", 'memory_deny=share *', "jarvis_files_dir=$files",
+        'cipher_abilities=on', "memory_file=$mem", 'memory_deny=share *', "cipher_files_dir=$files",
         "frontier_usage_file=$usage"
     ) + $(if ($Frontier -eq 'codex') { @('frontier_transport=codex_cli') } else { @('frontier_transport=claude_cli', 'frontier_model=haiku') }) |
         Set-Content -Path $conf -Encoding ascii
@@ -43,7 +46,7 @@ $voiceArgs = @('-m', 'integrations.voice', '--cipher', $exe.FullName, '--config'
 if ($TextMode) { $voiceArgs += '--text-mode' }
 if ($Wake) { $voiceArgs += '--wake' }
 if ($MicDevice) { $voiceArgs += @('--mic-device', $MicDevice) }
-$voice = Join-Path $jarvisHome 'voices\en_US-lessac-medium.onnx'
+$voice = Join-Path $cipherHome 'voices\en_US-lessac-medium.onnx'
 if (Test-Path $voice) { $voiceArgs += @('--piper-model', $voice) } else { Write-Host '[cipher] no piper voice found; using Windows SAPI' }
 
 Push-Location $root

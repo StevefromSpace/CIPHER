@@ -1,4 +1,4 @@
-# Jarvis Plan: Local-First, Frontier-Optional
+# CIPHER Plan: Local-First, Frontier-Optional
 
 Status: P1 (router plus frontier backend) implemented, off by default, tested with fake
 transports only; P2 (notes) and P3 (dashboard) built; P4 is proposal. Owner decision 2026-12-08, recorded as

@@ -261,14 +261,14 @@ ConfigResult parse_lines(std::istream& stream) {
                 result.config.serve_warmup = value == "true";
             }
 
-        } else if (key == "jarvis_abilities") {
+        } else if (key == "cipher_abilities" || key == "jarvis_abilities") {
             if (value != "on" && value != "off") {
-                result.errors.push_back({line_number, "Invalid jarvis_abilities '" + value + "'. Use on or off."});
+                result.errors.push_back({line_number, "Invalid " + key + " '" + value + "'. Use on or off."});
             } else {
-                result.config.jarvis_abilities = value == "on";
+                result.config.cipher_abilities = value == "on";
             }
-        } else if (key == "jarvis_files_dir") {
-            result.config.jarvis_files_dir = value;
+        } else if (key == "cipher_files_dir" || key == "jarvis_files_dir") {
+            result.config.cipher_files_dir = value;
         } else if (key == "model_tool_calls") {
             if (value != "true" && value != "false") {
                 result.errors.push_back({line_number, "Invalid model_tool_calls '" + value + "'. Use true or false."});

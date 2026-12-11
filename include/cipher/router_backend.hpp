@@ -37,7 +37,7 @@ public:
     std::string backend_id() const override { return "router"; }
     bool is_available() override {
         if (local_ != nullptr && local_->is_available()) return true;
-        return enabled_ && frontier_ != nullptr && frontier_->is_available();  // frontier-only Jarvis, no local model running
+        return enabled_ && frontier_ != nullptr && frontier_->is_available();  // frontier-only CIPHER, no local model running
     }
     AssistantCapabilities capabilities() const override;
     AssistantResponse execute_request(const AssistantRequest& request) override;

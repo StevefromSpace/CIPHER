@@ -1,4 +1,4 @@
-#include "cipher/jarvis_intents.hpp"
+#include "cipher/abilities.hpp"
 
 #include "cipher/filesystem_tools.hpp"
 #include "cipher/notes.hpp"
@@ -142,13 +142,13 @@ std::string note_body(const std::string& content) {
     return end == std::string::npos ? content : trim(content.substr(end + 4), " \t\r\n");
 }
 
-bool notes_intent(const JarvisContext& ctx, const std::string& text, std::string& reply) {
+bool notes_intent(const AbilityContext& ctx, const std::string& text, std::string& reply) {
     std::string rest;
     if (strip_prefix(text, {"take a note that ", "take a note ", "make a note that ", "make a note ", "note that "},
                      rest)) {
         if (ctx.notes_dir.empty()) return reply = "Notes are off. Set notes_dir in cipher.conf.", true;
         if (rest.empty()) return reply = "What should the note say?", true;
-        const NoteResult result = NotesExporter(ctx.notes_dir).write("voice", {"jarvis"}, rest, rest);
+        const NoteResult result = NotesExporter(ctx.notes_dir).write("voice", {"cipher"}, rest, rest);
         reply = result.ok ? "Noted." : "I couldn't save the note.";
         return true;
     }
@@ -178,10 +178,10 @@ bool notes_intent(const JarvisContext& ctx, const std::string& text, std::string
     return false;
 }
 
-bool file_intent(const JarvisContext& ctx, const std::string& text, std::string& reply) {
+bool file_intent(const AbilityContext& ctx, const std::string& text, std::string& reply) {
     std::string path;
     if (!strip_prefix(text, {"read file ", "read the file "}, path)) return false;
-    if (ctx.files_dir.empty()) return reply = "File reading is off. Set jarvis_files_dir in cipher.conf.", true;
+    if (ctx.files_dir.empty()) return reply = "File reading is off. Set cipher_files_dir in cipher.conf.", true;
     // Reuses filesystem.read: canonical confinement to the folder, private-file deny, 64 KiB cap, read-only.
     ToolRegistry registry;
     std::vector<std::string> private_files;
@@ -196,14 +196,14 @@ bool file_intent(const JarvisContext& ctx, const std::string& text, std::string&
 
 } // namespace
 
-bool handle_jarvis_intent(const JarvisContext& ctx, const std::string& utterance, std::string& reply) {
+bool handle_ability(const AbilityContext& ctx, const std::string& utterance, std::string& reply) {
     if (utterance.size() > kMaxIntentBytes) return false;
     const std::string text = trim(utterance, " \t\r\n");
     return clock_intent(text, reply) || memory_intent(ctx.memory, text, reply) || notes_intent(ctx, text, reply) ||
            file_intent(ctx, text, reply);
 }
 
-std::string jarvis_memory_context(MemoryCommands* memory, const std::string& utterance) {
+std::string ability_memory_context(MemoryCommands* memory, const std::string& utterance) {
     if (memory == nullptr || utterance.size() > kMaxIntentBytes) return {};
     std::istringstream words(lower(utterance));
     std::string word;

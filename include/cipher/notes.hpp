@@ -2,7 +2,7 @@
 #define CIPHER_NOTES_HPP
 
 // ---------------------------------------------------------------------------
-// cipher/notes.hpp  —  Notes export (Jarvis plan P2)
+// cipher/notes.hpp  —  Notes export (CIPHER plan P2)
 //
 // Writes plain markdown notes (frontmatter: date, source, tags) into one
 // owner-configured folder, so Obsidian or any editor can open it as a vault.

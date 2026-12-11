@@ -201,7 +201,7 @@ add_library(cipher_ollama
     src/ask_commands.cpp
     src/model_tool_loop.cpp
     src/serve_mode.cpp
-    src/jarvis_intents.cpp
+    src/abilities.cpp
     src/tutor.cpp
 )
 target_include_directories(cipher_ollama PUBLIC include)
@@ -370,10 +370,10 @@ if(BUILD_TESTING)
     target_link_libraries(cipher_serve_mode_tests PRIVATE cipher_ollama)
     target_include_directories(cipher_serve_mode_tests SYSTEM PRIVATE third_party)
     add_test(NAME cipher_serve_mode_tests COMMAND cipher_serve_mode_tests)
-    add_executable(cipher_jarvis_intents_tests tests/test_jarvis_intents.cpp)
-    target_link_libraries(cipher_jarvis_intents_tests PRIVATE cipher_ollama)
-    target_include_directories(cipher_jarvis_intents_tests SYSTEM PRIVATE third_party)
-    add_test(NAME cipher_jarvis_intents_tests COMMAND cipher_jarvis_intents_tests)
+    add_executable(cipher_abilities_tests tests/test_abilities.cpp)
+    target_link_libraries(cipher_abilities_tests PRIVATE cipher_ollama)
+    target_include_directories(cipher_abilities_tests SYSTEM PRIVATE third_party)
+    add_test(NAME cipher_abilities_tests COMMAND cipher_abilities_tests)
 
     add_executable(cipher_tutor_tests tests/test_tutor.cpp)
     target_link_libraries(cipher_tutor_tests PRIVATE cipher_ollama)
