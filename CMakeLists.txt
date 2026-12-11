@@ -64,10 +64,19 @@ endif()
 # ---------------------------------------------------------------------------
 # cipher_memory  â€”  persistent memory subsystem (v0.3 foundation)
 # ---------------------------------------------------------------------------
+add_library(cipher_atomic_file src/atomic_file.cpp)
+target_include_directories(cipher_atomic_file PUBLIC include)
+if(MSVC)
+    target_compile_options(cipher_atomic_file PRIVATE /W4 /permissive-)
+else()
+    target_compile_options(cipher_atomic_file PRIVATE -Wall -Wextra -Wpedantic)
+endif()
+
 add_library(cipher_memory
     src/memory.cpp
 )
 target_include_directories(cipher_memory PUBLIC include)
+target_link_libraries(cipher_memory PUBLIC cipher_atomic_file)
 
 if(MSVC)
     target_compile_options(cipher_memory PRIVATE /W4 /permissive-)
@@ -77,6 +86,7 @@ endif()
 
 add_library(cipher_notes src/notes.cpp)
 target_include_directories(cipher_notes PUBLIC include)
+target_link_libraries(cipher_notes PUBLIC cipher_atomic_file)
 if(MSVC)
     target_compile_options(cipher_notes PRIVATE /W4 /permissive-)
 else()
@@ -160,7 +170,7 @@ add_library(cipher_orchestration
     src/orchestration/pipeline_roles.cpp
 )
 target_include_directories(cipher_orchestration PUBLIC include)
-target_link_libraries(cipher_orchestration PUBLIC cipher_assistant)
+target_link_libraries(cipher_orchestration PUBLIC cipher_assistant cipher_atomic_file)
 target_include_directories(cipher_orchestration SYSTEM PRIVATE third_party)
 
 if(MSVC)
@@ -283,6 +293,10 @@ if(BUILD_TESTING)
     add_test(NAME cipher_logger_tests COMMAND cipher_logger_tests)
 
     # Persistent memory subsystem tests.
+    add_executable(cipher_atomic_file_tests tests/test_atomic_file.cpp)
+    target_link_libraries(cipher_atomic_file_tests PRIVATE cipher_atomic_file)
+    add_test(NAME cipher_atomic_file_tests COMMAND cipher_atomic_file_tests)
+
     add_executable(cipher_memory_tests tests/test_memory.cpp)
     target_link_libraries(cipher_memory_tests PRIVATE cipher_memory)
     add_test(NAME cipher_memory_tests COMMAND cipher_memory_tests)
