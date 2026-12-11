@@ -1,4 +1,5 @@
 #include "cipher/model_tool_loop.hpp"
+#include "cipher/text_util.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -14,13 +15,6 @@ namespace {
 constexpr int kNoProgressResults = 3;
 constexpr char kToolRequestMarker[] = "TOOL_CALL:";
 constexpr char kToolRequestPrefix[] = "TOOL_CALL: ";
-
-std::string trim(const std::string& text) {
-    const std::size_t first = text.find_first_not_of(" \t\r\n");
-    if (first == std::string::npos) return "";
-    const std::size_t last = text.find_last_not_of(" \t\r\n");
-    return text.substr(first, last - first + 1);
-}
 
 constexpr char kMalformedObservation[] =
     "Observation: your last reply was not one valid tool request, so nothing was run. "

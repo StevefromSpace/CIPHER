@@ -1,4 +1,5 @@
 #include "cipher/filesystem_tools.hpp"
+#include "cipher/text_util.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -27,15 +28,6 @@ namespace fs = std::filesystem;
 
 // shortcut: whole-file read capped at 64 KiB, upgrade with a streaming reader when larger files are needed
 constexpr std::uintmax_t MAX_READ_BYTES = 64 * 1024;
-
-std::string trim(const std::string& value) {
-    const auto first = value.find_first_not_of(" \t\r\n");
-    if (first == std::string::npos) {
-        return {};
-    }
-    const auto last = value.find_last_not_of(" \t\r\n");
-    return value.substr(first, last - first + 1);
-}
 
 // Windows junctions and mount points are reparse points that std::filesystem may not
 // report as symlinks, so the attribute is checked directly. POSIX has no junctions.
