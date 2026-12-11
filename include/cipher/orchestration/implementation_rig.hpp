@@ -21,7 +21,8 @@ struct RigConfig {
     std::string model = "haiku";
     std::string max_budget_usd = "0.25";   // per claude call
     std::string qa_profiles = "check";     // see qa_profile.hpp; unknown/unavailable profiles throw
-    std::string agent = "claude";          // "local" drives LocalToolAgent over local_backend (docs-only writes)
+    std::string agent = "claude";          // "local" drives LocalToolAgent over local_backend (docs-only writes);
+                                           // "codex" drives CodexToolAgent (model "" = codex default, no USD cap)
     IAssistantBackend* local_backend = nullptr;  // not owned; must outlive the rig
     std::string local_family;              // model_family reported for local runs (ollama|llama|openclaw)
 };

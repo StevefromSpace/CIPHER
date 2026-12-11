@@ -156,6 +156,7 @@ add_library(cipher_orchestration
     src/orchestration/governed_merge.cpp
     src/orchestration/event_log.cpp
     src/orchestration/claude_executor.cpp
+    src/orchestration/codex_executor.cpp
     src/orchestration/process_runner.cpp
     src/orchestration/executable_resolver.cpp
     src/orchestration/git_worktree_backend.cpp

@@ -1,6 +1,7 @@
 #include "cipher/orchestration/implementation_executor.hpp"
 
 #include "cipher/orchestration/claude_executor.hpp"
+#include "cipher/orchestration/codex_executor.hpp"
 #include "cipher/orchestration/commit_sha.hpp"
 
 #include <nlohmann/json.hpp>
@@ -87,12 +88,31 @@ ClaudeToolAgent::ClaudeToolAgent(ProcessRunner& runner, std::string claude_execu
       max_budget_usd_(std::move(max_budget_usd)),
       timeout_ms_(timeout_ms) {}
 
-AgentStep ClaudeToolAgent::next(const std::string& task, const std::vector<ToolTurn>& transcript) {
+static std::string agent_prompt(const std::string& task, const std::vector<ToolTurn>& transcript) {
     const std::string head = std::string(kProtocol) + "TASK: " + task.substr(0, 800) + "\nHISTORY:\n";
-    const std::string prompt = head + render_transcript(transcript, kMaxPromptChars - head.size() - 40) + "NEXT:";
+    return head + render_transcript(transcript, kMaxPromptChars - head.size() - 40) + "NEXT:";
+}
+
+AgentStep ClaudeToolAgent::next(const std::string& task, const std::vector<ToolTurn>& transcript) {
+    const std::string prompt = agent_prompt(task, transcript);
     const ClaudeResult result = run_claude(runner_, claude_executable_, model_, max_budget_usd_, prompt, timeout_ms_);
     total_cost_usd_ += result.total_cost_usd;
     if (result.status != ClaudeStatus::Ok) throw std::runtime_error(std::string("claude: ") + to_string(result.status));
+    return parse_agent_reply(result.text);
+}
+
+CodexToolAgent::CodexToolAgent(ProcessRunner& runner, std::string codex_executable, std::string model,
+                               std::string working_directory, int timeout_ms)
+    : runner_(runner),
+      codex_executable_(std::move(codex_executable)),
+      model_(std::move(model)),
+      working_directory_(std::move(working_directory)),
+      timeout_ms_(timeout_ms) {}
+
+AgentStep CodexToolAgent::next(const std::string& task, const std::vector<ToolTurn>& transcript) {
+    const CodexResult result =
+        run_codex(runner_, codex_executable_, model_, working_directory_, agent_prompt(task, transcript), timeout_ms_);
+    if (result.status != CodexStatus::Ok) throw std::runtime_error(std::string("codex: ") + to_string(result.status));
     return parse_agent_reply(result.text);
 }
 
