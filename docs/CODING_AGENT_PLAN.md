@@ -22,13 +22,15 @@ issue in a scratch repository:
 
 - [x] Shared atomic file write with fsync (#152, closes audit L4).
 - [x] CIPHER frontier via Codex: `frontier_transport=codex_cli`, launcher `-Frontier codex` (#153).
-- [ ] Codex agent for the pipeline: `orchestration_agent=codex` -> `CodexToolAgent` (same JSON protocol as
+- [x] Codex agent for the pipeline (#155): `orchestration_agent=codex` -> `CodexToolAgent` (same JSON protocol as
       `ClaudeToolAgent`), shared `codex exec` runner in `cipher_orchestration`, fake-runner tests.
 - [ ] Owner runs `codex login` once (blocks every live Codex check).
 - [ ] Live check 1: one CIPHER question through Codex; record tokens from `turn.completed.usage`.
 - [ ] Live check 2: one Codex `job` run on a throwaway issue to CI green; record call count; close the PR unmerged.
-- [ ] Refactor pass from a ranked audit, one behaviour-preserving PR each (largest files first:
-      `src/memory.cpp`, `src/config.cpp`, `src/orchestration/process_runner.cpp`, `src/serve_mode.cpp`).
+- [x] Refactor pass from a ranked audit, one behaviour-preserving PR each: shared `trim` (#156), rename to
+      CIPHER (#157), `main()` split (#158), table-driven config (#159), memory loader split (#160), atomic
+      writes for agent edits/job tasks/PR body (#161), shared `to_lower` (#162). Every source file is under 800
+      lines. Left on purpose: POSIX helpers in `process_runner.cpp` (cannot be tested on Windows).
 - [ ] Docs: PROJECT_STATE, HANDOFF, ROADMAP, DECISIONS updated with the result.
 
 ## Questions for the owner

@@ -7,10 +7,14 @@ list of what is open. If it disagrees with code, the code wins; fix this file.
 ## 1. Repo state
 
 - Repo: `StevefromSpace/CIPHER`, default branch `main`.
-- Last verified `main` SHA: `42d2784` (merge of PR #149). Local `scripts/verify.ps1`: 41/41 CTest passed,
-  Windows Release, 2026-12-10. Since #145: README refresh (#146), persistent frontier day caps and no warmup
+- Last verified `main` SHA: `3bdedcc` (merge of PR #162). Local `scripts/verify.ps1`: 43/43 CTest passed,
+  Windows Release, 2026-12-12. Earlier: `42d2784` (#149), 41/41, 2026-12-10. Since #145: README refresh (#146), persistent frontier day caps and no warmup
   frontier call (#147), `job show --json` escaping (#148), voice `--mic-device` and selftest device list (#149).
-  Still open from the orchestration audit: job store save has no fsync (L4); L3/L7 have no written record.
+  Since then (2026-12-10/11): shared atomic write with fsync closes L4 (#152); Codex as frontier
+  `frontier_transport=codex_cli` (#153) and as pipeline agent `orchestration_agent=codex` (#155); coding-agent
+  plan `docs/CODING_AGENT_PLAN.md` (#154); rename Jarvis -> CIPHER with old keys still accepted (#157);
+  refactors #156, #158-#162 (no behaviour change). Live Codex checks wait on the owner running `codex login`.
+  L3/L7 have no written record.
   Owner's mic read 0% on every default device on 2026-12-10 (OS-level mute suspected).
   Docs-only PRs may sit on top; check `git log origin/main` and
   `docs/PROJECT_STATE.md` section 1 for the newest verified SHA.
