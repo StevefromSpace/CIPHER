@@ -4,8 +4,6 @@
 #include "cipher/claude_cli_transport.hpp"
 #include "cipher/codex_cli_transport.hpp"
 #include "cipher/frontier_backend.hpp"
-#include "cipher/orchestration/executable_resolver.hpp"
-#include "cipher/orchestration/process_runner.hpp"
 #include "cipher/logger.hpp"
 #ifdef CIPHER_WITH_LLAMA
 #include "cipher/llama_backend.hpp"
@@ -55,78 +53,24 @@
 
 static constexpr const char* CONFIG_FILE = "cipher.conf";
 
-int main(int argc, char** argv) {
-    // -----------------------------------------------------------------------
-    // 1. Load configuration.
-    // -----------------------------------------------------------------------
-    const cipher::ConfigResult cfg_result = cipher::ConfigParser::load(CONFIG_FILE);
+namespace {
 
-    if (!cfg_result.ok()) {
-        std::cerr << "CIPHER: configuration error(s) in '" << CONFIG_FILE << "':\n";
-        for (const auto& err : cfg_result.errors) {
-            if (err.line > 0) {
-                std::cerr << "  Line " << err.line << ": " << err.message << '\n';
-            } else {
-                std::cerr << "  " << err.message << '\n';
-            }
+// Prints config or memory errors as "  Line N: msg" (or "  msg" when there is no line).
+template <typename Errors>
+void print_errors(const Errors& errors) {
+    for (const auto& err : errors) {
+        if (err.line > 0) {
+            std::cerr << "  Line " << err.line << ": " << err.message << '\n';
+        } else {
+            std::cerr << "  " << err.message << '\n';
         }
-        std::cerr << "Fix the errors above and restart CIPHER.\n";
-        return 1;
     }
+}
 
-    const cipher::Config& cfg = cfg_result.config;
-
-    // -----------------------------------------------------------------------
-    // 2. Initialise the logger.
-    // -----------------------------------------------------------------------
-    cipher::Logger log(cfg.log_level, cfg.log_file);
-
-    // -----------------------------------------------------------------------
-    // 3. Log startup.
-    // -----------------------------------------------------------------------
-    log.info("CIPHER v" + std::string(cipher::CipherCore::version()) + " starting");
-
-    // Log the effective configuration regardless of whether it came from a
-    // file or defaults.  We do not claim the file was loaded here because
-    // ConfigParser::load() returns ok() for both "file absent" (defaults) and
-    // "file parsed successfully" — we cannot distinguish them without adding
-    // extra state.  "Configuration active" is always accurate.
-    log.debug("Configuration active (log_level=" +
-              std::string(cipher::log_level_name(cfg.log_level)) + ")");
-
-
-    // -----------------------------------------------------------------------
-    // 4. Initialise core and run the command loop.
-    // -----------------------------------------------------------------------
-    cipher::CipherCore core;
-
-    // Memory is opt-in. A memory file that exists but cannot be parsed stops
-    // startup, so the next save can never overwrite the owner's data.
-    cipher::PermissionPolicy memory_policy;
-    for (const std::string& pattern : cfg.memory_deny) {
-        memory_policy.add_blacklist_pattern(pattern);
-    }
-    cipher::MemoryCommands memory(cfg.memory_file, memory_policy);
-    const cipher::MemoryResult memory_result = memory.open();
-    if (!memory_result.is_ok()) {
-        std::cerr << "CIPHER: could not load memory file '" << cfg.memory_file << "':\n";
-        for (const auto& err : memory_result.errors) {
-            if (err.line > 0) {
-                std::cerr << "  Line " << err.line << ": " << err.message << '\n';
-            } else {
-                std::cerr << "  " << err.message << '\n';
-            }
-        }
-        std::cerr << "Fix or move the file, then restart CIPHER.\n";
-        return 1;
-    }
-
-    // Tools are offered input after memory and before the core, like memory.
-    cipher::ToolCommands tools(cfg.memory_file, cfg.filesystem_read_root, std::cin, std::cout,
-                               {cfg.log_file, CONFIG_FILE}, memory_policy);
-
-    // The local backends are opt-in; config allows at most one. With neither set, `ask` reports that it is disabled.
-    std::unique_ptr<cipher::IAssistantBackend> backend;
+// The local backends are opt-in; config allows at most one. With neither set, `ask` reports that it is disabled.
+// Returns false when startup must stop (a configured model cannot be used).
+bool make_local_backend(const cipher::Config& cfg, cipher::Logger& log,
+                        std::unique_ptr<cipher::IAssistantBackend>& backend) {
     if (!cfg.openclaw_path.empty()) {
         cipher::OpenClawConfig openclaw_config;
         openclaw_config.cli_path = cfg.openclaw_path;
@@ -142,19 +86,24 @@ int main(int argc, char** argv) {
         // The owner asked for this model; a model that does not load stops startup instead of disabling `ask`.
         if (!llama->is_available()) {
             std::cerr << "CIPHER: " << llama->load_error() << '\n';
-            return 1;
+            return false;
         }
         log.info("llama.cpp model loaded in-process: " + cfg.llama.model_path);
         backend = std::move(llama);
 #else
         std::cerr << "CIPHER: llama_model_path is set, but this build has no llama.cpp backend. "
                      "Rebuild with -DCIPHER_WITH_LLAMA=ON or remove the key.\n";
-        return 1;
+        return false;
 #endif
     }
-    // Model tool calls are opt-in and work with either local backend through the same text TOOL_CALL protocol.
-    // They share the owner's registry, so the owner's policy also gates them and `tool log` shows them with
-    // origin=model. Only the fixed offered list is exposed.
+    return true;
+}
+
+// Model tool calls are opt-in and work with either local backend through the same text TOOL_CALL protocol.
+// They share the owner's registry, so the owner's policy also gates them and `tool log` shows them with
+// origin=model. Only the fixed offered list is exposed.
+std::unique_ptr<cipher::ModelToolLoop> make_tool_loop(const cipher::Config& cfg, cipher::IAssistantBackend* backend,
+                                                      cipher::ToolCommands& tools) {
     std::unique_ptr<cipher::ModelToolLoop> tool_loop;
     if (backend && cfg.model_tool_calls) {
         tool_loop = std::make_unique<cipher::ModelToolLoop>(
@@ -170,76 +119,80 @@ int main(int argc, char** argv) {
     } else if (cfg.model_tool_calls) {
         std::cerr << "model_tool_calls is set but no local backend is configured; model tool calls stay off.\n";
     }
-    cipher::AskCommands ask(backend.get(), 120.0, tool_loop.get(), &memory);
+    return tool_loop;
+}
 
-    // Serve mode: stdout carries only protocol lines (logs go to stderr), no banner, no REPL commands.
-    if (argc > 1 && std::string(argv[1]) == "--serve") {
-        cipher::ServeOptions serve_options;
-        serve_options.profile = cfg.serve_profile;
-        serve_options.max_turns = static_cast<std::size_t>(cfg.tutor_max_turns);
-        serve_options.max_reply_bytes = static_cast<std::size_t>(cfg.tutor_max_reply_bytes);
-        serve_options.warmup = cfg.serve_warmup;
-        serve_options.memory = &memory;
-        serve_options.abilities = cfg.cipher_abilities;
-        serve_options.notes_dir = cfg.notes_dir;
-        serve_options.files_dir = cfg.cipher_files_dir;
-        serve_options.memory_file = cfg.memory_file;
-        // Opt-in router (router = on): hard prompts may go to the loopback frontier proxy, everything else stays local.
-        // Config already guarantees port, model and a local backend; the key is checked here so startup fails closed.
-        std::unique_ptr<cipher::FrontierBackend> frontier;
-        std::unique_ptr<cipher::RouterBackend> router;
-        std::unique_ptr<cipher::orchestration::SystemProcessRunner> cli_runner;  // outlives the transport below
-        if (cfg.router_on) {
-            cipher::FrontierConfig frontier_config;
-            frontier_config.port = cfg.frontier_port;
-            frontier_config.model = cfg.frontier_model;
-            const bool use_codex = cfg.frontier_transport == "codex_cli";
-            const bool use_cli = use_codex || cfg.frontier_transport == "claude_cli";
-            frontier_config.cli = use_cli;
-            if (!use_cli) frontier_config.api_key = cipher::read_env_value(cfg.frontier_key_env);
-            frontier_config.limits = {static_cast<std::size_t>(cfg.frontier_max_requests_session),
-                                      static_cast<std::size_t>(cfg.frontier_max_requests_day),
-                                      static_cast<std::size_t>(cfg.frontier_max_bytes_session),
-                                      static_cast<std::size_t>(cfg.frontier_max_bytes_day)};
-            frontier_config.usage_file = cfg.frontier_usage_file;
-            const std::string problem = cipher::validate_frontier_config(frontier_config);
-            if (!problem.empty()) {
-                std::cerr << "CIPHER: router = on, but " << problem << " Set the " << cfg.frontier_key_env
-                          << " environment variable or turn the router off.\n";
+// Serve mode: stdout carries only protocol lines (logs go to stderr), no banner, no REPL commands.
+int run_serve_mode(const cipher::Config& cfg, cipher::Logger& log, cipher::IAssistantBackend* local,
+                   cipher::MemoryCommands& memory) {
+    cipher::ServeOptions serve_options;
+    serve_options.profile = cfg.serve_profile;
+    serve_options.max_turns = static_cast<std::size_t>(cfg.tutor_max_turns);
+    serve_options.max_reply_bytes = static_cast<std::size_t>(cfg.tutor_max_reply_bytes);
+    serve_options.warmup = cfg.serve_warmup;
+    serve_options.memory = &memory;
+    serve_options.abilities = cfg.cipher_abilities;
+    serve_options.notes_dir = cfg.notes_dir;
+    serve_options.files_dir = cfg.cipher_files_dir;
+    serve_options.memory_file = cfg.memory_file;
+    // Opt-in router (router = on): hard prompts may go to the loopback frontier proxy, everything else stays local.
+    // Config already guarantees port, model and a local backend; the key is checked here so startup fails closed.
+    std::unique_ptr<cipher::FrontierBackend> frontier;
+    std::unique_ptr<cipher::RouterBackend> router;
+    std::unique_ptr<cipher::orchestration::SystemProcessRunner> cli_runner;  // outlives the transport below
+    if (cfg.router_on) {
+        cipher::FrontierConfig frontier_config;
+        frontier_config.port = cfg.frontier_port;
+        frontier_config.model = cfg.frontier_model;
+        const bool use_codex = cfg.frontier_transport == "codex_cli";
+        const bool use_cli = use_codex || cfg.frontier_transport == "claude_cli";
+        frontier_config.cli = use_cli;
+        if (!use_cli) frontier_config.api_key = cipher::read_env_value(cfg.frontier_key_env);
+        frontier_config.limits = {static_cast<std::size_t>(cfg.frontier_max_requests_session),
+                                  static_cast<std::size_t>(cfg.frontier_max_requests_day),
+                                  static_cast<std::size_t>(cfg.frontier_max_bytes_session),
+                                  static_cast<std::size_t>(cfg.frontier_max_bytes_day)};
+        frontier_config.usage_file = cfg.frontier_usage_file;
+        const std::string problem = cipher::validate_frontier_config(frontier_config);
+        if (!problem.empty()) {
+            std::cerr << "CIPHER: router = on, but " << problem << " Set the " << cfg.frontier_key_env
+                      << " environment variable or turn the router off.\n";
+            return 1;
+        }
+        cipher::FrontierTransport transport = cipher::frontier_loopback_transport;
+        if (use_cli) {
+            const std::string cli_name = use_codex ? "codex" : "claude";
+            const std::string cli_path = use_codex ? cipher::find_codex_executable()
+                                                   : cipher::orchestration::find_executable_on_path("claude");
+            if (cli_path.empty()) {
+                std::cerr << "CIPHER: frontier_transport = " << cfg.frontier_transport << ", but no " << cli_name
+                          << " executable is on PATH.\n";
                 return 1;
             }
-            cipher::FrontierTransport transport = cipher::frontier_loopback_transport;
-            if (use_cli) {
-                const std::string cli_name = use_codex ? "codex" : "claude";
-                const std::string cli_path = use_codex ? cipher::find_codex_executable()
-                                                       : cipher::orchestration::find_executable_on_path("claude");
-                if (cli_path.empty()) {
-                    std::cerr << "CIPHER: frontier_transport = " << cfg.frontier_transport << ", but no " << cli_name
-                              << " executable is on PATH.\n";
-                    return 1;
-                }
-                cli_runner = std::make_unique<cipher::orchestration::SystemProcessRunner>(65536);  // output cap
-                if (use_codex) {
-                    std::error_code temp_error;  // neutral cwd: codex never sees the project folder
-                    const std::string neutral_dir = std::filesystem::temp_directory_path(temp_error).string();
-                    transport = cipher::make_codex_cli_transport(*cli_runner, cli_path, neutral_dir);
-                } else {
-                    transport = cipher::make_claude_cli_transport(*cli_runner, cli_path);
-                }
+            cli_runner = std::make_unique<cipher::orchestration::SystemProcessRunner>(65536);  // output cap
+            if (use_codex) {
+                std::error_code temp_error;  // neutral cwd: codex never sees the project folder
+                const std::string neutral_dir = std::filesystem::temp_directory_path(temp_error).string();
+                transport = cipher::make_codex_cli_transport(*cli_runner, cli_path, neutral_dir);
+            } else {
+                transport = cipher::make_claude_cli_transport(*cli_runner, cli_path);
             }
-            frontier = std::make_unique<cipher::FrontierBackend>(frontier_config, transport,
-                                                                 [&log](const std::string& m) { log.info(m); });
-            router = std::make_unique<cipher::RouterBackend>(backend.get(), frontier.get(), true);
-            serve_options.allow_remote = true;
-            serve_options.warmup_backend = backend.get();  // a warmup must never cost a frontier call
-            log.info(use_cli ? "router on: frontier via " + cfg.frontier_transport
-                             : "router on: frontier port " + std::to_string(cfg.frontier_port) + ", model " + cfg.frontier_model);
         }
-        return cipher::run_serve(router ? static_cast<cipher::IAssistantBackend*>(router.get()) : backend.get(), std::cin, std::cout, cfg.tutor_timeout_seconds, serve_options);
+        frontier = std::make_unique<cipher::FrontierBackend>(frontier_config, transport,
+                                                             [&log](const std::string& m) { log.info(m); });
+        router = std::make_unique<cipher::RouterBackend>(local, frontier.get(), true);
+        serve_options.allow_remote = true;
+        serve_options.warmup_backend = local;  // a warmup must never cost a frontier call
+        log.info(use_cli ? "router on: frontier via " + cfg.frontier_transport
+                         : "router on: frontier port " + std::to_string(cfg.frontier_port) + ", model " + cfg.frontier_model);
     }
+    return cipher::run_serve(router ? static_cast<cipher::IAssistantBackend*>(router.get()) : local, std::cin, std::cout, cfg.tutor_timeout_seconds, serve_options);
+}
 
-    // Orchestration jobs are opt-in: with no orchestration_dir the `job` commands fall through to the core.
-    std::unique_ptr<cipher::JobCommands> jobs;
+// Orchestration jobs are opt-in: with no orchestration_dir the `job` commands fall through to the core.
+// Returns false when startup must stop.
+bool make_job_commands(const cipher::Config& cfg, cipher::IAssistantBackend* local,
+                       std::unique_ptr<cipher::JobCommands>& jobs) {
     if (!cfg.orchestration_dir.empty()) {
         try {
             cipher::JobCommands::ExecutorFactory factory;
@@ -259,7 +212,7 @@ int main(int argc, char** argv) {
                 }
                 if (cfg.orchestration_agent == "local") {
                     rig.agent = "local";
-                    rig.local_backend = backend.get();
+                    rig.local_backend = local;
                     rig.local_family = cfg.ollama_port != 0 ? "ollama" : !cfg.llama.model_path.empty() ? "llama" : "openclaw";
                 }
                 factory = [rig](int issue, const std::string& task) {
@@ -282,10 +235,15 @@ int main(int argc, char** argv) {
         } catch (const std::exception& error) {
             std::cerr << "CIPHER: could not open orchestration_dir '" << cfg.orchestration_dir
                       << "': " << error.what() << '\n';
-            return 1;
+            return false;
         }
     }
+    return true;
+}
 
+int run_repl(const cipher::Config& cfg, cipher::Logger& log, cipher::MemoryCommands& memory,
+             cipher::ToolCommands& tools, cipher::JobCommands* jobs, cipher::AskCommands& ask) {
+    cipher::CipherCore core;
     std::cout << "CIPHER v" << cipher::CipherCore::version() << '\n';
     std::cout << "Contextual Intelligence Platform for Home, Enterprise & Research\n";
     std::cout << "Type 'help' to begin. This build runs locally; `ask` needs ollama_port or llama_model_path in cipher.conf.\n\n";
@@ -368,4 +326,76 @@ int main(int argc, char** argv) {
     // -----------------------------------------------------------------------
     log.info("CIPHER shutdown complete");
     return 0;
+}
+
+} // namespace
+
+int main(int argc, char** argv) {
+    // -----------------------------------------------------------------------
+    // 1. Load configuration.
+    // -----------------------------------------------------------------------
+    const cipher::ConfigResult cfg_result = cipher::ConfigParser::load(CONFIG_FILE);
+
+    if (!cfg_result.ok()) {
+        std::cerr << "CIPHER: configuration error(s) in '" << CONFIG_FILE << "':\n";
+        print_errors(cfg_result.errors);
+        std::cerr << "Fix the errors above and restart CIPHER.\n";
+        return 1;
+    }
+
+    const cipher::Config& cfg = cfg_result.config;
+
+    // -----------------------------------------------------------------------
+    // 2. Initialise the logger.
+    // -----------------------------------------------------------------------
+    cipher::Logger log(cfg.log_level, cfg.log_file);
+
+    // -----------------------------------------------------------------------
+    // 3. Log startup.
+    // -----------------------------------------------------------------------
+    log.info("CIPHER v" + std::string(cipher::CipherCore::version()) + " starting");
+
+    // Log the effective configuration regardless of whether it came from a
+    // file or defaults.  We do not claim the file was loaded here because
+    // ConfigParser::load() returns ok() for both "file absent" (defaults) and
+    // "file parsed successfully" — we cannot distinguish them without adding
+    // extra state.  "Configuration active" is always accurate.
+    log.debug("Configuration active (log_level=" +
+              std::string(cipher::log_level_name(cfg.log_level)) + ")");
+
+
+    // -----------------------------------------------------------------------
+    // 4. Initialise core and run the command loop.
+    // -----------------------------------------------------------------------
+    // Memory is opt-in. A memory file that exists but cannot be parsed stops
+    // startup, so the next save can never overwrite the owner's data.
+    cipher::PermissionPolicy memory_policy;
+    for (const std::string& pattern : cfg.memory_deny) {
+        memory_policy.add_blacklist_pattern(pattern);
+    }
+    cipher::MemoryCommands memory(cfg.memory_file, memory_policy);
+    const cipher::MemoryResult memory_result = memory.open();
+    if (!memory_result.is_ok()) {
+        std::cerr << "CIPHER: could not load memory file '" << cfg.memory_file << "':\n";
+        print_errors(memory_result.errors);
+        std::cerr << "Fix or move the file, then restart CIPHER.\n";
+        return 1;
+    }
+
+    // Tools are offered input after memory and before the core, like memory.
+    cipher::ToolCommands tools(cfg.memory_file, cfg.filesystem_read_root, std::cin, std::cout,
+                               {cfg.log_file, CONFIG_FILE}, memory_policy);
+
+    std::unique_ptr<cipher::IAssistantBackend> backend;
+    if (!make_local_backend(cfg, log, backend)) return 1;
+    const std::unique_ptr<cipher::ModelToolLoop> tool_loop = make_tool_loop(cfg, backend.get(), tools);
+    cipher::AskCommands ask(backend.get(), 120.0, tool_loop.get(), &memory);
+
+    if (argc > 1 && std::string(argv[1]) == "--serve") {
+        return run_serve_mode(cfg, log, backend.get(), memory);
+    }
+
+    std::unique_ptr<cipher::JobCommands> jobs;
+    if (!make_job_commands(cfg, backend.get(), jobs)) return 1;
+    return run_repl(cfg, log, memory, tools, jobs.get(), ask);
 }
