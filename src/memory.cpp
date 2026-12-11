@@ -3,6 +3,7 @@
 // ---------------------------------------------------------------------------
 
 #include "cipher/memory.hpp"
+#include "cipher/text_util.hpp"
 
 #include "cipher/atomic_file.hpp"
 
@@ -31,15 +32,6 @@ namespace cipher {
 namespace {
 
 // Trim leading and trailing ASCII whitespace
-std::string trim(const std::string& str) {
-    auto start = str.find_first_not_of(" \t\r\n");
-    if (start == std::string::npos) {
-        return "";
-    }
-    auto end = str.find_last_not_of(" \t\r\n");
-    return str.substr(start, end - start + 1);
-}
-
 // Current Unix epoch seconds
 int64_t current_timestamp() noexcept {
     return std::chrono::duration_cast<std::chrono::seconds>(

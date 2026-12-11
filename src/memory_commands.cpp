@@ -1,4 +1,5 @@
 #include "cipher/memory_commands.hpp"
+#include "cipher/text_util.hpp"
 
 #include <string>
 #include <utility>
@@ -22,15 +23,6 @@ const char* const HELP_TEXT =
 
 constexpr std::size_t MAX_SEARCH_KEYWORD_BYTES = 64;
 constexpr std::size_t MAX_SEARCH_HITS = 20;
-
-std::string trim(const std::string& value) {
-    const auto first = value.find_first_not_of(" \t\r\n");
-    if (first == std::string::npos) {
-        return {};
-    }
-    const auto last = value.find_last_not_of(" \t\r\n");
-    return value.substr(first, last - first + 1);
-}
 
 // Splits "word rest of text" into the first word and the trimmed remainder.
 void split_first_word(const std::string& text, std::string& word, std::string& rest) {
