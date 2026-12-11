@@ -284,8 +284,8 @@ ConfigResult parse_lines(std::istream& stream) {
             }
 
         } else if (key == "frontier_transport") {
-            if (value != "http" && value != "claude_cli") {
-                result.errors.push_back({line_number, "Invalid frontier_transport '" + value + "'. Use http or claude_cli."});
+            if (value != "http" && value != "claude_cli" && value != "codex_cli") {
+                result.errors.push_back({line_number, "Invalid frontier_transport '" + value + "'. Use http, claude_cli or codex_cli."});
             } else {
                 result.config.frontier_transport = value;
             }
