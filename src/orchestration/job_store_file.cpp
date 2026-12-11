@@ -1,5 +1,7 @@
 #include "cipher/orchestration/job_store_file.hpp"
 
+#include "cipher/atomic_file.hpp"
+
 #include <fstream>
 #include <map>
 #include <set>
@@ -68,17 +70,8 @@ fs::path FileJobStore::path_for(int issue_number) const {
 void FileJobStore::save(int issue_number, const JobRecord& job) {
     fs::create_directories(directory_);
     const fs::path target = path_for(issue_number);
-    fs::path temp = target;
-    temp += ".tmp";
-    {
-        std::ofstream out(temp, std::ios::binary | std::ios::trunc);
-        if (!out) throw std::runtime_error("job store: cannot write " + temp.string());
-        out << serialize_job(job);
-        out.close();
-        if (!out) throw std::runtime_error("job store: write failed for " + temp.string());
-    }
-    // std::filesystem::rename replaces an existing target on Windows (MoveFileExW, MOVEFILE_REPLACE_EXISTING).
-    fs::rename(temp, target);
+    if (!write_file_atomically(target.string(), serialize_job(job)))
+        throw std::runtime_error("job store: cannot write " + target.string());
 }
 
 std::optional<JobRecord> FileJobStore::load(int issue_number) const {

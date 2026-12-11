@@ -4,6 +4,8 @@
 
 #include "cipher/memory.hpp"
 
+#include "cipher/atomic_file.hpp"
+
 #include <atomic>
 #include <chrono>
 #include <filesystem>
@@ -59,36 +61,6 @@ bool is_integer(const std::string& s) {
         }
     }
     return true;
-}
-
-// Per-process unique temp name so a REPL and a --serve process never share one.
-std::string unique_temp_path(const std::string& filepath) {
-    static std::atomic<unsigned> counter{0};
-#if defined(_WIN32)
-    const unsigned long pid = GetCurrentProcessId();
-#else
-    const unsigned long pid = static_cast<unsigned long>(getpid());
-#endif
-    return filepath + ".tmp." + std::to_string(pid) + "." + std::to_string(counter.fetch_add(1));
-}
-
-// Forces file (or, on POSIX, directory) data to stable storage. Returns false on failure.
-bool sync_to_disk(const std::string& path, bool is_directory) {
-#if defined(_WIN32)
-    if (is_directory) return true;  // MoveFileEx(MOVEFILE_WRITE_THROUGH) covers the rename on Windows
-    HANDLE h = CreateFileW(std::filesystem::path(path).wstring().c_str(), GENERIC_WRITE,
-                           FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
-    if (h == INVALID_HANDLE_VALUE) return false;
-    const bool ok = FlushFileBuffers(h) != 0;
-    CloseHandle(h);
-    return ok;
-#else
-    const int fd = ::open(path.c_str(), is_directory ? (O_RDONLY | O_DIRECTORY) : O_RDONLY);
-    if (fd < 0) return false;
-    const bool ok = ::fsync(fd) == 0;
-    ::close(fd);
-    return ok;
-#endif
 }
 
 } // anonymous namespace
@@ -614,73 +586,11 @@ MemoryResult MemoryStore::save(const std::string& filepath) const {
         return result;
     }
 
-    const std::string temp_path = unique_temp_path(filepath);
-
-    // Write to temporary file first
-    {
-        std::ofstream tmp_file(temp_path, std::ios::out | std::ios::binary | std::ios::trunc);
-        if (!tmp_file.is_open()) {
-            result.errors.push_back({0, "Failed to open temporary file for write: " + temp_path});
-            result.ok = false;
-            return result;
-        }
-
-        tmp_file.write(serialized.data(), serialized.size());
-        tmp_file.flush();
-
-        if (!tmp_file.good()) {
-            result.errors.push_back({0, "Failed writing complete payload to temporary file: " + temp_path});
-            tmp_file.close();
-            std::error_code rm_ec;
-            std::filesystem::remove(temp_path, rm_ec);
-            result.ok = false;
-            return result;
-        }
-    }
-
-    // Data must be on disk before the rename, or a crash can leave a renamed but empty file.
-    if (!sync_to_disk(temp_path, false)) {
-        result.errors.push_back({0, "Failed to flush temporary file to disk: " + temp_path});
-        std::error_code rm_ec;
-        std::filesystem::remove(temp_path, rm_ec);
+    if (!write_file_atomically(filepath, serialized)) {
+        result.errors.push_back({0, "Failed to atomically replace memory file '" + filepath + "'."});
         result.ok = false;
         return result;
     }
-
-    // Atomic replacement: rename temporary file to target path
-#if defined(_WIN32)
-    std::wstring temp_w = std::filesystem::path(temp_path).wstring();
-    std::wstring target_w = std::filesystem::path(filepath).wstring();
-
-    if (!MoveFileExW(temp_w.c_str(), target_w.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {
-        DWORD err = GetLastError();
-        result.errors.push_back({0, "Failed to atomically replace memory file '" + filepath +
-                                 "' (Win32 error " + std::to_string(err) + ")."});
-        std::error_code rm_tmp_ec;
-        std::filesystem::remove(temp_path, rm_tmp_ec);
-        result.ok = false;
-        return result;
-    }
-#else
-    std::error_code rename_ec;
-    std::filesystem::rename(temp_path, filepath, rename_ec);
-
-    if (rename_ec) {
-        result.errors.push_back({0, "Failed to atomically replace memory file '" + filepath +
-                                 "': " + rename_ec.message()});
-        std::error_code rm_tmp_ec;
-        std::filesystem::remove(temp_path, rm_tmp_ec);
-        result.ok = false;
-        return result;
-    }
-    std::filesystem::path parent = std::filesystem::path(filepath).parent_path();
-    if (parent.empty()) parent = ".";
-    if (!sync_to_disk(parent.string(), true)) {
-        result.errors.push_back({0, "Failed to flush memory directory to disk: " + parent.string()});
-        result.ok = false;
-        return result;
-    }
-#endif
 
     result.ok = true;
     return result;

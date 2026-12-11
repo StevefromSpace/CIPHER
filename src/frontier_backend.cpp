@@ -1,5 +1,7 @@
 #include "cipher/frontier_backend.hpp"
 
+#include "cipher/atomic_file.hpp"
+
 #include <nlohmann/json.hpp>
 
 #include <chrono>
@@ -69,18 +71,8 @@ bool read_usage(const std::string& path, long long today, DayUsage& out) {
 // shortcut: two processes can lose one update between read and rename; the cap may overshoot by a request then.
 // On Windows the rename can also fail while another process has the file open: that request is refused, never overspent.
 bool write_usage(const std::string& path, const DayUsage& usage) {
-    const std::string temp =
-        path + ".tmp" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count());
-    {
-        std::ofstream out(temp, std::ios::trunc);
-        out << usage.day << ' ' << usage.requests << ' ' << usage.bytes << '\n';
-        if (!out.flush()) return false;
-    }
-    std::error_code ec;
-    std::filesystem::rename(temp, path, ec);
-    if (!ec) return true;
-    std::filesystem::remove(temp, ec);
-    return false;
+    return write_file_atomically(path, std::to_string(usage.day) + ' ' + std::to_string(usage.requests) + ' ' +
+                                           std::to_string(usage.bytes) + '\n');
 }
 
 } // namespace
