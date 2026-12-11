@@ -1,4 +1,5 @@
 #include "cipher/orchestration/worktree_tools.hpp"
+#include "cipher/atomic_file.hpp"
 #include "cipher/text_util.hpp"
 
 #include <algorithm>
@@ -52,9 +53,7 @@ std::string read_file(const fs::path& path, std::size_t limit, bool& truncated) 
 
 void write_file(const fs::path& path, const std::string& content) {
     fs::create_directories(path.parent_path());
-    std::ofstream out(path, std::ios::binary | std::ios::trunc);
-    out << content;
-    if (!out) throw std::runtime_error("write failed");
+    if (!write_file_atomically(path.string(), content)) throw std::runtime_error("write failed");
 }
 
 ToolOutcome fail(const std::string& reason) { return {false, "error: " + reason}; }

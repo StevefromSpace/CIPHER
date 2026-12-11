@@ -275,217 +275,232 @@ std::string MemoryStore::serialize() const {
 // Parsing and Schema Migration
 // ---------------------------------------------------------------------------
 
-MemoryResult MemoryStore::load_from_string(const std::string& text) {
-    MemoryResult result;
-    std::istringstream ss(text);
-    std::string line;
-    int line_number = 0;
+namespace {
 
+// Parser state for MemoryStore::load_from_string; errors carry the current line number.
+struct LoadState {
+    MemoryResult& result;
+    int line_number = 0;
     int parsed_schema = -1;
     bool has_schema_header = false;
     int expected_entry_count = -1;
-
-    std::vector<MemoryEntry> temp_entries;
+    std::vector<MemoryEntry> entries;
     std::optional<MemoryEntry> current_entry;
     std::unordered_set<std::string> seen_ids;
-    bool over_cap = false;
 
-    // Check if the input is purely empty or whitespace
+    void error(const std::string& message) { result.errors.push_back({line_number, message}); }
+};
+
+// Strip only the single space separator after '=', preserving the rest of the content.
+std::string strip_separator(std::string raw_val) {
+    if (!raw_val.empty() && raw_val.front() == ' ') {
+        raw_val.erase(0, 1);
+    }
+    return raw_val;
+}
+
+void parse_section_header(LoadState& s, const std::string& trimmed) {
+    const std::string section_name = trimmed.substr(1, trimmed.size() - 2);
+    if (s.current_entry) {
+        s.entries.push_back(*s.current_entry);
+        s.current_entry.reset();
+    }
+    const std::string prefix = "entry:";
+    if (section_name.rfind(prefix, 0) != 0) {
+        s.error("Unknown section header '[" + section_name + "]'.");
+        return;
+    }
+    const std::string entry_id = section_name.substr(prefix.size());
+    if (!MemoryStore::is_valid_id(entry_id)) {
+        s.error("Invalid entry section identifier '" + entry_id + "'.");
+        return;
+    }
+    if (s.seen_ids.count(entry_id)) {
+        s.error("Duplicate memory entry ID '" + entry_id + "'.");
+        return;
+    }
+    s.seen_ids.insert(entry_id);
+    s.current_entry = MemoryEntry{};
+    s.current_entry->id = entry_id;
+    s.current_entry->category = "general";
+}
+
+void parse_timestamp(LoadState& s, const std::string& key, const std::string& val, int64_t& out) {
+    if (!is_integer(val)) {
+        s.error("Invalid " + key + " timestamp '" + val + "': must be an integer.");
+        return;
+    }
+    try {
+        out = std::stoll(val);
+    } catch (...) {
+        s.error("Timestamp out of range '" + val + "'.");
+    }
+}
+
+void parse_entry_attribute(LoadState& s, const std::string& key, const std::string& raw_val) {
+    MemoryEntry& entry = *s.current_entry;
+    if (key == "content") {
+        entry.content = MemoryStore::unescape_content(strip_separator(raw_val));
+        return;
+    }
+    const std::string val = trim(raw_val);
+    if (key == "category") {
+        if (!MemoryStore::is_valid_category(val)) {
+            s.error("Invalid category '" + val + "': must not contain control characters or leading/trailing whitespace.");
+        } else {
+            entry.category = val.empty() ? "general" : val;
+        }
+    } else if (key == "created_at") {
+        parse_timestamp(s, key, val, entry.created_at);
+    } else if (key == "updated_at") {
+        parse_timestamp(s, key, val, entry.updated_at);
+    } else {
+        s.error("Unknown entry attribute '" + key + "'.");
+    }
+}
+
+void parse_schema_version(LoadState& s, const std::string& val) {
+    if (!is_integer(val)) {
+        s.error("Invalid schema_version value '" + val + "': must be an integer.");
+        return;
+    }
+    try {
+        s.parsed_schema = std::stoi(val);
+        s.has_schema_header = true;
+        if (s.parsed_schema < 0 || s.parsed_schema > MemoryStore::CURRENT_SCHEMA_VERSION) {
+            s.error("Unsupported schema version " + val + ". Supported versions: 0, " +
+                    std::to_string(MemoryStore::CURRENT_SCHEMA_VERSION) + ".");
+        }
+    } catch (...) {
+        s.error("Schema version out of range: '" + val + "'.");
+    }
+}
+
+void parse_entry_count(LoadState& s, const std::string& val) {
+    if (!is_integer(val)) {
+        s.error("Invalid entry_count value '" + val + "'.");
+        return;
+    }
+    try {
+        s.expected_entry_count = std::stoi(val);
+        if (s.expected_entry_count < 0) {
+            s.error("Invalid entry_count value '" + val + "': must not be negative.");
+        }
+    } catch (...) {
+        s.error("Entry count out of range: '" + val + "'.");
+    }
+}
+
+// Legacy v0 format: flat `id = content` records without [entry:...] sections.
+void parse_legacy_entry(LoadState& s, const std::string& key, const std::string& raw_val) {
+    if (!MemoryStore::is_valid_id(key)) {
+        s.error("Legacy entry ID '" + key + "' is invalid.");
+        return;
+    }
+    if (s.seen_ids.count(key)) {
+        s.error("Duplicate legacy entry ID '" + key + "'.");
+        return;
+    }
+    s.seen_ids.insert(key);
+    MemoryEntry leg;
+    leg.id = key;
+    leg.category = "general";
+    leg.content = MemoryStore::unescape_content(strip_separator(raw_val));
+    const int64_t now = current_timestamp();
+    leg.created_at = now;
+    leg.updated_at = now;
+    s.entries.push_back(leg);
+}
+
+void parse_top_level(LoadState& s, const std::string& key, const std::string& raw_val) {
+    const std::string val = trim(raw_val);
+    if (key == "schema_version") {
+        parse_schema_version(s, val);
+        return;
+    }
+    if (key == "entry_count") {
+        parse_entry_count(s, val);
+        return;
+    }
+    if (!s.has_schema_header) {
+        s.parsed_schema = MemoryStore::LEGACY_SCHEMA_VERSION;
+    }
+    if (s.parsed_schema == MemoryStore::LEGACY_SCHEMA_VERSION) {
+        parse_legacy_entry(s, key, raw_val);
+    } else {
+        s.error("Unknown top-level property '" + key + "'.");
+    }
+}
+
+// One non-blank, non-comment line: a section header or a key = value pair.
+void parse_line(LoadState& s, const std::string& line, const std::string& trimmed) {
+    if (trimmed.front() == '[' && trimmed.back() == ']') {
+        parse_section_header(s, trimmed);
+        return;
+    }
+    const auto eq_pos = line.find('=');
+    if (eq_pos == std::string::npos) {
+        s.error("Syntax error: Expected 'key = value' or '[section]'.");
+        return;
+    }
+    const std::string key = trim(line.substr(0, eq_pos));
+    const std::string raw_val = line.substr(eq_pos + 1);
+    if (key.empty()) {
+        s.error("Syntax error: Missing key before '='.");
+        return;
+    }
+    if (s.current_entry) {
+        parse_entry_attribute(s, key, raw_val);
+    } else {
+        parse_top_level(s, key, raw_val);
+    }
+}
+
+} // namespace
+
+MemoryResult MemoryStore::load_from_string(const std::string& text) {
+    MemoryResult result;
+    LoadState s{result};
+    std::istringstream ss(text);
+    std::string line;
+    bool over_cap = false;
     bool has_any_content = false;
 
     while (std::getline(ss, line)) {
         // Stop early: a file past the entry cap is rejected anyway, so don't parse the rest.
-        if (seen_ids.size() > max_entries_) {
+        if (s.seen_ids.size() > max_entries_) {
             over_cap = true;
             break;
         }
-        ++line_number;
+        ++s.line_number;
         if (!line.empty() && line.back() == '\r') {
             line.pop_back();
         }
-        std::string trimmed = trim(line);
-
-        // Skip blank lines and comments
+        const std::string trimmed = trim(line);
         if (trimmed.empty() || trimmed[0] == '#') {
             continue;
         }
-
         has_any_content = true;
-
-        // Check for section header [entry:<id>]
-        if (trimmed.front() == '[' && trimmed.back() == ']') {
-            std::string section_name = trimmed.substr(1, trimmed.size() - 2);
-
-            // Commit previous entry if open
-            if (current_entry) {
-                temp_entries.push_back(*current_entry);
-                current_entry.reset();
-            }
-
-            const std::string prefix = "entry:";
-            if (section_name.rfind(prefix, 0) == 0) {
-                std::string entry_id = section_name.substr(prefix.size());
-                if (!is_valid_id(entry_id)) {
-                    result.errors.push_back({line_number, "Invalid entry section identifier '" + entry_id + "'."});
-                    continue;
-                }
-
-                // Check for duplicate entry IDs
-                if (seen_ids.count(entry_id)) {
-                    result.errors.push_back({line_number, "Duplicate memory entry ID '" + entry_id + "'."});
-                    continue;
-                }
-
-                seen_ids.insert(entry_id);
-                current_entry = MemoryEntry{};
-                current_entry->id = entry_id;
-                current_entry->category = "general";
-            } else {
-                result.errors.push_back({line_number, "Unknown section header '[" + section_name + "]'."});
-            }
-            continue;
-        }
-
-        // Key = Value parsing
-        auto eq_pos = line.find('=');
-        if (eq_pos == std::string::npos) {
-            result.errors.push_back({line_number, "Syntax error: Expected 'key = value' or '[section]'."});
-            continue;
-        }
-
-        std::string key = trim(line.substr(0, eq_pos));
-        std::string raw_val = line.substr(eq_pos + 1);
-
-        if (key.empty()) {
-            result.errors.push_back({line_number, "Syntax error: Missing key before '='."});
-            continue;
-        }
-
-        if (current_entry) {
-            // Inside an entry section
-            if (key == "content") {
-                // Strip only the single space separator after '=' if present, preserving leading/trailing content spaces
-                if (!raw_val.empty() && raw_val.front() == ' ') {
-                    raw_val.erase(0, 1);
-                }
-                current_entry->content = unescape_content(raw_val);
-            } else {
-                std::string val = trim(raw_val);
-                if (key == "category") {
-                    if (!is_valid_category(val)) {
-                        result.errors.push_back({line_number, "Invalid category '" + val + "': must not contain control characters or leading/trailing whitespace."});
-                    } else {
-                        current_entry->category = val.empty() ? "general" : val;
-                    }
-                } else if (key == "created_at") {
-                    if (!is_integer(val)) {
-                        result.errors.push_back({line_number, "Invalid created_at timestamp '" + val + "': must be an integer."});
-                    } else {
-                        try {
-                            current_entry->created_at = std::stoll(val);
-                        } catch (...) {
-                            result.errors.push_back({line_number, "Timestamp out of range '" + val + "'."});
-                        }
-                    }
-                } else if (key == "updated_at") {
-                    if (!is_integer(val)) {
-                        result.errors.push_back({line_number, "Invalid updated_at timestamp '" + val + "': must be an integer."});
-                    } else {
-                        try {
-                            current_entry->updated_at = std::stoll(val);
-                        } catch (...) {
-                            result.errors.push_back({line_number, "Timestamp out of range '" + val + "'."});
-                        }
-                    }
-                } else {
-                    result.errors.push_back({line_number, "Unknown entry attribute '" + key + "'."});
-                }
-            }
-        } else {
-            // Top-level store metadata
-            std::string val = trim(raw_val);
-            if (key == "schema_version") {
-                if (!is_integer(val)) {
-                    result.errors.push_back({line_number, "Invalid schema_version value '" + val + "': must be an integer."});
-                } else {
-                    try {
-                        parsed_schema = std::stoi(val);
-                        has_schema_header = true;
-                        if (parsed_schema < 0 || parsed_schema > CURRENT_SCHEMA_VERSION) {
-                            result.errors.push_back({line_number, "Unsupported schema version " + val +
-                                                    ". Supported versions: 0, " + std::to_string(CURRENT_SCHEMA_VERSION) + "."});
-                        }
-                    } catch (...) {
-                        result.errors.push_back({line_number, "Schema version out of range: '" + val + "'."});
-                    }
-                }
-            } else if (key == "entry_count") {
-                if (!is_integer(val)) {
-                    result.errors.push_back({line_number, "Invalid entry_count value '" + val + "'."});
-                } else {
-                    try {
-                        expected_entry_count = std::stoi(val);
-                        if (expected_entry_count < 0) {
-                            result.errors.push_back({line_number, "Invalid entry_count value '" + val + "': must not be negative."});
-                        }
-                    } catch (...) {
-                        result.errors.push_back({line_number, "Entry count out of range: '" + val + "'."});
-                    }
-                }
-            } else {
-                // Legacy v0 format detection: flat key = value records without [entry:...] sections
-                if (!has_schema_header) {
-                    parsed_schema = LEGACY_SCHEMA_VERSION;
-                }
-
-                if (parsed_schema == LEGACY_SCHEMA_VERSION) {
-                    // Legacy migration: key is ID, val is content
-                    if (!is_valid_id(key)) {
-                        result.errors.push_back({line_number, "Legacy entry ID '" + key + "' is invalid."});
-                    } else if (seen_ids.count(key)) {
-                        result.errors.push_back({line_number, "Duplicate legacy entry ID '" + key + "'."});
-                    } else {
-                        seen_ids.insert(key);
-                        MemoryEntry leg;
-                        leg.id = key;
-                        leg.category = "general";
-                        // Strip only single space delimiter for legacy format too
-                        if (!raw_val.empty() && raw_val.front() == ' ') {
-                            raw_val.erase(0, 1);
-                        }
-                        leg.content = unescape_content(raw_val);
-                        int64_t now = current_timestamp();
-                        leg.created_at = now;
-                        leg.updated_at = now;
-                        temp_entries.push_back(leg);
-                    }
-                } else {
-                    result.errors.push_back({line_number, "Unknown top-level property '" + key + "'."});
-                }
-            }
-        }
+        parse_line(s, line, trimmed);
     }
 
-    // Flush last entry
-    if (current_entry) {
-        temp_entries.push_back(*current_entry);
+    if (s.current_entry) {
+        s.entries.push_back(*s.current_entry);
     }
 
-    // Check entry count if header explicitly provided one
-    if (!over_cap && expected_entry_count >= 0 && static_cast<int>(temp_entries.size()) != expected_entry_count) {
-        result.errors.push_back({line_number, "Mismatched entry count: header specifies " +
-                                 std::to_string(expected_entry_count) + " entries, but " +
-                                 std::to_string(temp_entries.size()) + " were parsed."});
+    if (!over_cap && s.expected_entry_count >= 0 && static_cast<int>(s.entries.size()) != s.expected_entry_count) {
+        s.error("Mismatched entry count: header specifies " + std::to_string(s.expected_entry_count) +
+                " entries, but " + std::to_string(s.entries.size()) + " were parsed.");
     }
 
-    // If completely empty file, treat as valid clean empty store
+    // A completely empty file is a valid, clean empty store.
     if (!has_any_content) {
         clear();
         result.ok = true;
         return result;
     }
 
-    if (result.errors.empty() && (over_cap || temp_entries.size() > max_entries_)) {
+    if (result.errors.empty() && (over_cap || s.entries.size() > max_entries_)) {
         result.errors.push_back({0, "Memory file has more than " + std::to_string(max_entries_) +
                                  " entries, over the limit of " + std::to_string(max_entries_) + "."});
     }
@@ -495,15 +510,14 @@ MemoryResult MemoryStore::load_from_string(const std::string& text) {
         return result;
     }
 
-    // Schema Migration & Commit
-    // If legacy schema 0 was parsed, automatically migrate to current schema 1
-    if (parsed_schema == LEGACY_SCHEMA_VERSION) {
+    // Legacy schema 0 migrates to the current schema on load.
+    if (s.parsed_schema == LEGACY_SCHEMA_VERSION) {
         schema_version_ = CURRENT_SCHEMA_VERSION;
     } else {
-        schema_version_ = (parsed_schema != -1) ? parsed_schema : CURRENT_SCHEMA_VERSION;
+        schema_version_ = (s.parsed_schema != -1) ? s.parsed_schema : CURRENT_SCHEMA_VERSION;
     }
 
-    entries_ = std::move(temp_entries);
+    entries_ = std::move(s.entries);
     result.ok = true;
     return result;
 }

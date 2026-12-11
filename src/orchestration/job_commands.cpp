@@ -1,4 +1,5 @@
 #include "cipher/orchestration/job_commands.hpp"
+#include "cipher/atomic_file.hpp"
 #include "cipher/orchestration/job_lock.hpp"
 
 #include <nlohmann/json.hpp>
@@ -294,9 +295,9 @@ std::string JobCommands::task(const std::string& arguments) {
     if (!store_.load(issue)) return "No job for issue " + std::to_string(issue) + ".";
     const std::string text = arguments.substr(split_at + 1);
     if (text.size() > 2000) return "Task text is limited to 2000 characters.";
-    std::ofstream out(directory_ / ("task-" + std::to_string(issue) + ".txt"), std::ios::binary | std::ios::trunc);
-    out << text;
-    if (!out) return "Could not save the task.";
+    if (!write_file_atomically((directory_ / ("task-" + std::to_string(issue) + ".txt")).string(), text)) {
+        return "Could not save the task.";
+    }
     return "task saved for job " + std::to_string(issue) + "; run job step " + std::to_string(issue) + ".";
 }
 

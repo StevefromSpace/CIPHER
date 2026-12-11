@@ -1,4 +1,5 @@
 #include "cipher/orchestration/pipeline_roles.hpp"
+#include "cipher/atomic_file.hpp"
 
 #include "cipher/orchestration/commit_sha.hpp"
 
@@ -111,11 +112,11 @@ RoleResult PipelineExecutor::open_pull_request(const JobRecord& job) {
         int number = existing.empty() ? 0 : existing.front();
         if (number == 0) {
             if (settings_.pr_body_file.empty()) throw std::runtime_error("pr_body_file not configured");
-            std::ofstream body(settings_.pr_body_file, std::ios::binary | std::ios::trunc);
-            body << "Automated CIPHER implementation for issue #" << settings_.issue_number << ".\n\n"
-                 << "Head: " << job.head_sha << "\nBase: " << settings_.base_sha
-                 << "\n\nNot merged automatically. Requires normal review and green CI.\n";
-            body.close();
+            const std::string body = "Automated CIPHER implementation for issue #" + std::to_string(settings_.issue_number) +
+                                     ".\n\nHead: " + job.head_sha + "\nBase: " + settings_.base_sha +
+                                     "\n\nNot merged automatically. Requires normal review and green CI.\n";
+            // Previously unchecked: a failed write sent an empty or stale body to gh.
+            if (!write_file_atomically(settings_.pr_body_file.string(), body)) throw std::runtime_error("pr_body_file not writable");
             try {
                 number = gh_.create_pull_request(branch, settings_.base_branch,
                                                  "cipher: implementation for issue #" + std::to_string(settings_.issue_number),
