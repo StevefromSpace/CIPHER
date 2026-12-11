@@ -2,6 +2,7 @@
 #include "cipher/cipher_core.hpp"
 #include "cipher/config.hpp"
 #include "cipher/claude_cli_transport.hpp"
+#include "cipher/codex_cli_transport.hpp"
 #include "cipher/frontier_backend.hpp"
 #include "cipher/orchestration/executable_resolver.hpp"
 #include "cipher/orchestration/process_runner.hpp"
@@ -26,7 +27,9 @@
 #include "cipher/tool_registry.hpp"
 
 #include <exception>
+#include <filesystem>
 #include <iostream>
+#include <system_error>
 #include <memory>
 #include <string>
 
@@ -185,12 +188,13 @@ int main(int argc, char** argv) {
         // Config already guarantees port, model and a local backend; the key is checked here so startup fails closed.
         std::unique_ptr<cipher::FrontierBackend> frontier;
         std::unique_ptr<cipher::RouterBackend> router;
-        std::unique_ptr<cipher::orchestration::SystemProcessRunner> claude_runner;  // outlives the transport below
+        std::unique_ptr<cipher::orchestration::SystemProcessRunner> cli_runner;  // outlives the transport below
         if (cfg.router_on) {
             cipher::FrontierConfig frontier_config;
             frontier_config.port = cfg.frontier_port;
             frontier_config.model = cfg.frontier_model;
-            const bool use_cli = cfg.frontier_transport == "claude_cli";
+            const bool use_codex = cfg.frontier_transport == "codex_cli";
+            const bool use_cli = use_codex || cfg.frontier_transport == "claude_cli";
             frontier_config.cli = use_cli;
             if (!use_cli) frontier_config.api_key = cipher::read_env_value(cfg.frontier_key_env);
             frontier_config.limits = {static_cast<std::size_t>(cfg.frontier_max_requests_session),
@@ -206,20 +210,29 @@ int main(int argc, char** argv) {
             }
             cipher::FrontierTransport transport = cipher::frontier_loopback_transport;
             if (use_cli) {
-                const std::string claude_path = cipher::orchestration::find_executable_on_path("claude");
-                if (claude_path.empty()) {
-                    std::cerr << "CIPHER: frontier_transport = claude_cli, but no claude executable is on PATH.\n";
+                const std::string cli_name = use_codex ? "codex" : "claude";
+                const std::string cli_path = use_codex ? cipher::find_codex_executable()
+                                                       : cipher::orchestration::find_executable_on_path("claude");
+                if (cli_path.empty()) {
+                    std::cerr << "CIPHER: frontier_transport = " << cfg.frontier_transport << ", but no " << cli_name
+                              << " executable is on PATH.\n";
                     return 1;
                 }
-                claude_runner = std::make_unique<cipher::orchestration::SystemProcessRunner>(65536);  // output cap
-                transport = cipher::make_claude_cli_transport(*claude_runner, claude_path);
+                cli_runner = std::make_unique<cipher::orchestration::SystemProcessRunner>(65536);  // output cap
+                if (use_codex) {
+                    std::error_code temp_error;  // neutral cwd: codex never sees the project folder
+                    const std::string neutral_dir = std::filesystem::temp_directory_path(temp_error).string();
+                    transport = cipher::make_codex_cli_transport(*cli_runner, cli_path, neutral_dir);
+                } else {
+                    transport = cipher::make_claude_cli_transport(*cli_runner, cli_path);
+                }
             }
             frontier = std::make_unique<cipher::FrontierBackend>(frontier_config, transport,
                                                                  [&log](const std::string& m) { log.info(m); });
             router = std::make_unique<cipher::RouterBackend>(backend.get(), frontier.get(), true);
             serve_options.allow_remote = true;
             serve_options.warmup_backend = backend.get();  // a warmup must never cost a frontier call
-            log.info(use_cli ? std::string("router on: frontier via claude cli")
+            log.info(use_cli ? "router on: frontier via " + cfg.frontier_transport
                              : "router on: frontier port " + std::to_string(cfg.frontier_port) + ", model " + cfg.frontier_model);
         }
         return cipher::run_serve(router ? static_cast<cipher::IAssistantBackend*>(router.get()) : backend.get(), std::cin, std::cout, cfg.tutor_timeout_seconds, serve_options);
