@@ -189,6 +189,26 @@ void test_pr_creation() {
     check(is(moved.exec->run(Role::Implementation, moved.job), EventKind::Blocked) && moved.runner.push_calls == 0,
           "worktree head mismatch -> blocked");
 
+    // Audit C1: the branch diff is re-checked right before the push (the review runs only after it).
+    Rig leaked("pr-leak");
+    leaked.job.state = State::PullRequest;
+    leaked.runner.names = "docs/x.md\n";
+    leaked.runner.diff = "+key -----BEGIN OPENSSH PRIV" "ATE KEY-----\n";
+    check(is(leaked.exec->run(Role::Implementation, leaked.job), EventKind::Blocked) && leaked.runner.push_calls == 0 &&
+              leaked.gh_runner.creates == 0,
+          "secret in branch diff -> blocked before push");
+    Rig prot("pr-prot");
+    prot.job.state = State::PullRequest;
+    prot.runner.names = "docs/x.md\n.claude/settings.json\n";
+    check(is(prot.exec->run(Role::Implementation, prot.job), EventKind::Blocked) && prot.runner.push_calls == 0,
+          "protected path in branch -> blocked before push");
+    Rig clean("pr-clean");
+    clean.job.state = State::PullRequest;
+    clean.runner.names = "docs/x.md\n";
+    clean.runner.diff = "+# plain docs\n";
+    check(is(clean.exec->run(Role::Implementation, clean.job), EventKind::PullRequestOpened) && clean.runner.push_calls == 1,
+          "clean docs branch still pushes");
+
     Rig stale("pr5");
     stale.job.state = State::PullRequest;
     stale.gh_runner.view_output = pr_json(std::string(40, 'd'), "SUCCESS");

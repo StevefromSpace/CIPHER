@@ -1,6 +1,7 @@
 // Tool layer + implementation executor. Tool tests use a fake runner; the integration test uses real git, a real
 // worktree, real files and the real orchestrator/job store, with a scripted (non-paid) agent.
 
+#include "cipher/orchestration/content_guard.hpp"
 #include "cipher/orchestration/executable_resolver.hpp"
 #include "cipher/orchestration/git_worktree_backend.hpp"
 #include "cipher/orchestration/implementation_executor.hpp"
@@ -631,7 +632,70 @@ void test_scope_postcheck() {
     }
 }
 
+// Audit C1/H1: nothing credential-shaped or governance-protected may reach a commit.
+void test_secret_and_protected_gate() {
+    // Literals are split so this file does not itself look like it holds a key or token.
+    const std::string openssh_key = "-----BEGIN OPENSSH PRIV" "ATE KEY-----\nb3BlbnNzaC1rZXktdjEAAAAA\n-----END OPENSSH PRIV" "ATE KEY-----\n";
+    const std::string gho = "gho_" + std::string(36, 'A');
+    check(has_secret_marker(openssh_key) && has_secret_marker("-----BEGIN RSA PRIV" "ATE KEY-----") &&
+              has_secret_marker("-----BEGIN EC PRIV" "ATE KEY-----") && has_secret_marker("x " + gho) &&
+              has_secret_marker("github_pat_" + std::string(30, 'a')) && has_secret_marker("key sk-proj-" + std::string(30, 'a')) &&
+              has_secret_marker("a eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.sig") && has_secret_marker("AKIA" + std::string(16, 'A')),
+          "guard: key, token and JWT shapes are detected");
+    check(!has_secret_marker("plain docs text, task-" + std::string(30, 'a') + " and sk-short and gho_x") &&
+              !has_secret_marker("eyJ is not a jwt"),
+          "guard: ordinary prose is not flagged");
+
+    check(!path_in_write_scope(WritePolicy::Default, "integrations/x.py") && !path_in_write_scope(WritePolicy::Default, "Integrations\\x.py") &&
+              !path_in_write_scope(WritePolicy::Default, "config.env") && !path_in_write_scope(WritePolicy::Default, "src/credentials.json") &&
+              !path_in_write_scope(WritePolicy::Default, ".claude/settings.json") && !path_in_write_scope(WritePolicy::Default, "AGENTS.md") &&
+              !path_in_write_scope(WritePolicy::Default, "third_party/a.c") && !path_in_write_scope(WritePolicy::DocsOnly, "docs/secrets.md") &&
+              path_in_write_scope(WritePolicy::Default, "src/x.cpp") && path_in_write_scope(WritePolicy::DocsOnly, "docs/NOTE.md"),
+          "scope: integrations/ and is_protected_path() paths refused, normal paths allowed");
+
+    const fs::path root = fresh_base("integrations-tool") / "wt";
+    fs::create_directories(root);
+    FakeRunner runner;
+    WorktreeTools tools(root, runner, "git", {}, default_worktree_policy());
+    ToolCall write = call("fs.write", "integrations/x.py");
+    write.content = "print(1)\n";
+    check(!tools.call(write).ok && !fs::exists(root / "integrations" / "x.py"), "tools: integrations/ write refused");
+    fs::remove_all(root.parent_path());
+
+    struct Case { const char* name; const char* path; std::string content; bool blocked; const char* evidence; };
+    const Case cases[] = {
+        {"openssh key", "docs/NOTE.md", openssh_key, true, "possible secret in staged changes"},
+        {"gho_ token", "docs/NOTE.md", "token " + gho + "\n", true, "possible secret in staged changes"},
+        {"integrations write (refused by the tool layer)", "integrations/x.py", "print(1)\n", true, "agent made no changes"},
+        {"env write", "config.env", "A=1\n", true, "out-of-scope paths changed: config.env"},
+        {"normal docs write", "docs/NOTE.md", "# Note\nhello\n", false, ""},
+    };
+    int issue = 40;
+    for (const Case& c : cases) {
+        Fixture f("gate");
+        Escalator fallback;
+        ScriptedAgent agent;
+        ToolCall w = call("fs.write", c.path);
+        w.content = c.content;
+        agent.script = {{false, w, ""}, {true, {}, "done"}};
+        ImplementationExecutor executor(settings(f, issue), *f.allocator, f.runner, agent, fallback);
+        JobRecord record;
+        record.state = State::Implementation;
+        const RoleResult result = executor.run(Role::Implementation, record);
+        const fs::path wt = f.base / "worktrees" / ("job-" + std::to_string(issue++));
+        const bool failed = result.event.kind == EventKind::ImplementationFailed;
+        check(failed == c.blocked, (std::string("gate: ") + c.name + (c.blocked ? " fails the step" : " still passes")).c_str());
+        if (c.blocked) {
+            check(git_out(f.runner, f.git, wt, {"rev-parse", "HEAD"}) == f.sha, (std::string("gate: ") + c.name + " is not committed").c_str());
+            const std::string evidence = slurp(f.base / "evidence.log");
+            check(has(evidence, c.evidence) && !has(evidence, "AAAAAAAA"), (std::string("gate: ") + c.name + " reason recorded, secret not echoed").c_str());
+        }
+        fs::remove_all(f.base);
+    }
+}
+
 int main() {
+    test_secret_and_protected_gate();
     test_readonly();
     test_tools();
     test_parse();

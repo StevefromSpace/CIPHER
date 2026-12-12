@@ -2,6 +2,7 @@
 #include "cipher/atomic_file.hpp"
 
 #include "cipher/orchestration/commit_sha.hpp"
+#include "cipher/orchestration/content_guard.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -26,22 +27,6 @@ bool starts_with(const std::string& text, const std::string& prefix) {
 
 bool is_code_path(const std::string& p) { return starts_with(p, "src/") || starts_with(p, "include/"); }
 bool is_test_path(const std::string& p) { return starts_with(p, "tests/"); }
-
-// Paths an implementation job must never touch without the owner: governance, CI, pipeline tooling, dependencies, secrets.
-bool is_protected_path(const std::string& path) {
-    std::string p = path;  // Windows paths are case-insensitive
-    std::transform(p.begin(), p.end(), p.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-    return starts_with(p, "tools/pipeline/") || starts_with(p, ".github/") || starts_with(p, "third_party/") ||
-           starts_with(p, ".claude/") || p == "agents.md" || p == "docs/agent_role_contract.md" ||
-           p == "cmakelists.txt" || p.find(".env") != std::string::npos || p.find("secret") != std::string::npos ||
-           p.find("credential") != std::string::npos;
-}
-
-bool has_secret_marker(const std::string& diff) {
-    for (const char* marker : {"BEGIN PRIVATE KEY", "BEGIN RSA PRIVATE KEY", "ghp_", "github_pat_", "sk-ant-", "AKIA"})
-        if (diff.find(marker) != std::string::npos) return true;
-    return false;
-}
 
 }  // namespace
 
@@ -88,6 +73,14 @@ void PipelineExecutor::note(const std::string& line) const {
     out << line << "\n";
 }
 
+std::string PipelineExecutor::unsafe_to_push() {
+    for (const std::string& file : changed_files())
+        if (is_protected_path(file)) return "protected path " + file;
+    const ProcessResult diff = git({"diff", settings_.base_sha + "..HEAD"});
+    if (diff.exit_code != 0) return "git diff failed";
+    return has_secret_marker(diff.stdout_text) ? "possible secret in branch diff" : std::string();
+}
+
 RoleResult PipelineExecutor::open_pull_request(const JobRecord& job) {
     const RoleResult blocked{Event{EventKind::Blocked}, kMechanicalFamily};
     try {
@@ -102,6 +95,13 @@ RoleResult PipelineExecutor::open_pull_request(const JobRecord& job) {
             : gh_.find_open_pull_requests(branch, settings_.base_branch);
         if (existing.size() > 1) {
             note("PR: BLOCKED several open PRs for " + branch);
+            return blocked;
+        }
+        // Last gate before the branch leaves the machine: the same protected-path and secret checks the reviewer runs,
+        // re-run on the branch diff (the review happens only after the push).
+        const std::string leak = unsafe_to_push();
+        if (!leak.empty()) {
+            note("PR: BLOCKED " + leak);
             return blocked;
         }
         // Plain push (never forced): a retry adds a commit to the same branch and therefore the same PR.
