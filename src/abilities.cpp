@@ -182,6 +182,7 @@ bool file_intent(const AbilityContext& ctx, const std::string& text, std::string
     ToolRegistry registry;
     std::vector<std::string> private_files;
     if (!ctx.private_file.empty()) private_files.push_back(ctx.private_file);
+    private_files.insert(private_files.end(), ctx.other_private_files.begin(), ctx.other_private_files.end());
     register_filesystem_tools(registry, ctx.files_dir, private_files);
     const ToolResult result = registry.invoke("filesystem.read", path, path, CallOrigin::Owner);
     if (result.outcome != ToolOutcome::Completed) return reply = "I can't read that file.", true;
@@ -211,6 +212,7 @@ std::string ability_memory_context(MemoryCommands* memory, const std::string& ut
         if (word.size() < 4) continue; // skips "the", "is", "my"...
         ++used;
         for (const Hit& hit : search(*memory, word)) {
+            if (hit.id.rfind("tutor_", 0) == 0) continue; // serve session state, not an owner fact
             if (ids.size() >= kMaxRecalled || !ids.insert(hit.id).second) continue;
             std::string shared;
             if (memory->share(hit.id, shared)) context += "- " + speakable(shared, 200) + "\n"; // honours memory_deny share

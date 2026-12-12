@@ -396,7 +396,46 @@ void test_rejected_requests_do_not_persist_state() {
     std::filesystem::remove(file);
 }
 
+void test_session_cap_evicts_only_the_oldest() {
+    ScriptedBackend backend;
+    backend.reply.status = cipher::AssistantStatus::Ok;
+    backend.reply.text = "ok";
+    std::string input;
+    for (int i = 0; i < 65; ++i) {
+        input += "{\"id\":\"" + std::to_string(i) + "\",\"session\":\"s" + std::to_string(i) + "\",\"topic\":\"topic" +
+                 std::to_string(i) + "x\",\"text\":\"hi\"}\n";
+    }
+    serve(&backend, input + "{\"id\":\"a\",\"session\":\"s1\",\"text\":\"again\"}\n");
+    check(backend.last_request.prompt.find("topic1x") != std::string::npos, "lru: a surviving session is not wiped at the cap", "");
+    serve(&backend, input + "{\"id\":\"b\",\"session\":\"s0\",\"text\":\"again\"}\n");
+    check(backend.last_request.prompt.find("topic0x") == std::string::npos, "lru: the oldest session was evicted", "");
+}
+
+void test_remote_memory_context_is_redacted() {
+    const auto file = std::filesystem::temp_directory_path() / "cipher_serve_redact_test.json";
+    std::filesystem::remove(file);
+    cipher::MemoryCommands memory(file.string());
+    memory.open();
+    memory.execute("remember car my parking password = hunter22");
+    cipher::ServeOptions options;
+    options.memory = &memory;
+    options.abilities = true;
+    ScriptedBackend backend;
+    backend.reply.status = cipher::AssistantStatus::Ok;
+    backend.reply.text = "ok";
+    const std::string line = "{\"id\":\"1\",\"text\":\"where is my parking\"}\n";
+    serve(&backend, line, nullptr, options);
+    check(backend.last_request.prompt.find("hunter22") != std::string::npos, "redact: local prompt keeps memory as is", "");
+    options.allow_remote = true;
+    serve(&backend, line, nullptr, options);
+    check(backend.last_request.prompt.find("hunter22") == std::string::npos && backend.last_request.prompt.find("parking") != std::string::npos,
+          "redact: remote-capable prompt scrubs secrets from memory context", backend.last_request.prompt);
+    std::filesystem::remove(file);
+}
+
 int main() {
+    test_session_cap_evicts_only_the_oldest();
+    test_remote_memory_context_is_redacted();
     test_rejected_requests_do_not_persist_state();
     test_ok_reply_echoes_id();
     test_bad_requests_never_dispatch_or_crash();

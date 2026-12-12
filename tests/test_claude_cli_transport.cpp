@@ -78,6 +78,7 @@ void test_argv_is_toolless_and_model_optional() {
           "cli: lean flags keep the call cheap (no user settings, MCP or skills)");
     check(!has(a, "--allowedTools") && !has(a, "--dangerously-skip-permissions") && !has(a, "--permission-mode"),
           "cli: no permission flags are ever set");
+    check(a.size() > 2 && a[a.size() - 2] == "--", "cli: -- precedes the prompt");
     const auto persona = std::find(a.begin(), a.end(), "--system-prompt");
     check(persona != a.end() && (persona + 1)->find("CIPHER") != std::string::npos &&
               (persona + 1)->find("concise assistant") == std::string::npos,
