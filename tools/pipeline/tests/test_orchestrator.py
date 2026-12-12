@@ -245,12 +245,12 @@ class TestPipelineOrchestrator(unittest.TestCase):
 
         orig_run_tests = Verifier.run_tests
 
-        def mutating_run_tests(verifier_self, git_diff=""):
+        def mutating_run_tests(verifier_self, modified_files=None):
             # Illegally mutate worktree during test execution
             tampered = verifier_self.target_dir / "docs" / "tampered_verify.txt"
             tampered.parent.mkdir(parents=True, exist_ok=True)
             tampered.write_text("tampered during verify", encoding="utf-8")
-            return orig_run_tests(verifier_self, git_diff=git_diff)
+            return orig_run_tests(verifier_self, modified_files=modified_files)
 
         impl = MockImplementationAgent(should_succeed=True)
         reviewer = MockReviewerAgent(pass_on_round=1)

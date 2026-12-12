@@ -30,6 +30,15 @@ class JobStatus(str, Enum):
     CANCELLED = "CANCELLED"
 
 
+TERMINAL_STATES = frozenset({
+    JobStatus.CANCELLED,
+    JobStatus.COMMITTED,
+    JobStatus.FAILED_ERROR,
+    JobStatus.FAILED_REVIEW,
+    JobStatus.FAILED_VERIFICATION,
+})
+
+
 @dataclass
 class JobRecord:
     job_id: str
@@ -89,7 +98,7 @@ class JobStore:
         self._lock = threading.Lock()
 
     def _file_path(self, job_id: str) -> Path:
-        if not re.match(r"^[a-zA-Z0-9_\-]+$", str(job_id)):
+        if not re.fullmatch(r"[a-zA-Z0-9_\-]+", str(job_id)):
             raise ValueError(f"Invalid job ID '{job_id}': must be alphanumeric with '_' or '-'.")
         return self.store_dir / f"{job_id}.json"
 
@@ -114,17 +123,22 @@ class JobStore:
             fp = self._file_path(job_id)
         except ValueError:
             return None
-        if not fp.exists():
-            return None
         try:
             with open(fp, "r", encoding="utf-8") as f:
                 data = json.load(f)
-            return JobRecord.from_dict(data)
-        except Exception:
+        except FileNotFoundError:
             return None
+        # Corrupt JSON / schema errors propagate: a silent None would look like "job missing".
+        return JobRecord.from_dict(data)
 
     def save_job(self, job: JobRecord) -> None:
         with self._lock:
+            stored = self.get_job(job.job_id)
+            if stored is not None and stored.status in TERMINAL_STATES and job.status != stored.status:
+                # A terminal state (e.g. CANCELLED) set concurrently must not be overwritten by a stale record.
+                job.status = stored.status
+                job.completed_at = stored.completed_at
+                job.error_message = stored.error_message
             job.updated_at = datetime.now(timezone.utc).isoformat()
             fp = self._file_path(job.job_id)
             tmp_fp = fp.with_suffix(".tmp")
@@ -137,14 +151,7 @@ class JobStore:
             job = self.get_job(job_id)
             if not job:
                 return None
-            terminal_states = {
-                JobStatus.CANCELLED,
-                JobStatus.COMMITTED,
-                JobStatus.FAILED_ERROR,
-                JobStatus.FAILED_REVIEW,
-                JobStatus.FAILED_VERIFICATION
-            }
-            if job.status in terminal_states and new_status != job.status:
+            if job.status in TERMINAL_STATES and new_status != job.status:
                 return job
             job.status = new_status
             now_iso = datetime.now(timezone.utc).isoformat()

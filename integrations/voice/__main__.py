@@ -93,6 +93,10 @@ def main(argv=None) -> int:
         args.piper_model = _existing_file_path(p, "--piper-model", args.piper_model)
     if args.config:
         args.config = _existing_file_path(p, "--config", args.config)
+        if os.path.basename(args.config).lower() != "cipher.conf":
+            p.error("--config file must be named cipher.conf")
+    if args.cipher:
+        args.cipher = _existing_file_path(p, "--cipher", args.cipher)
 
     if args.selftest:
         from .selftest import run_selftest

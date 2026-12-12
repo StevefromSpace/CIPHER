@@ -1,6 +1,7 @@
 """Git Worktree and Safety Management for CIPHER Pipeline."""
 
 import os
+import re
 import shutil
 import subprocess
 from pathlib import Path
@@ -13,15 +14,45 @@ class GitSafetyViolation(Exception):
     """Raised when an operation violates Git safety boundaries."""
 
 
+_JOB_DIR_RE = re.compile(r"job-[0-9a-f]{8}")
+_JOB_BRANCH_RE = re.compile(r"pipeline/job-[0-9a-f]{8}")
+# Neutralise repo-local config an agent could plant inside its worktree (hooks, fsmonitor, ext transport).
+_GIT_HARDENING = [
+    "-c", "core.fsmonitor=false",
+    "-c", f"core.hooksPath={os.devnull}",
+    "-c", "core.pager=cat",
+    "-c", "protocol.ext.allow=never",
+]
+
+
 class GitManager:
     def __init__(self, repo_root: Path = REPO_ROOT, worktree_base: Path = WORKTREE_BASE_DIR):
         self.repo_root = Path(repo_root)
         self.worktree_base = Path(worktree_base)
         self.worktree_base.mkdir(parents=True, exist_ok=True)
 
+    def _verify_worktree_link(self, worktree_path: Path) -> None:
+        """The worktree's .git must be a file pointing at <repo>/.git/worktrees/<name>."""
+        git_file = Path(worktree_path) / ".git"
+        if not git_file.is_file() or git_file.is_symlink():
+            raise GitSafetyViolation(f"Worktree '{worktree_path}' .git is not a regular file.")
+        text = git_file.read_text(encoding="utf-8", errors="replace").strip()
+        if not text.startswith("gitdir:") or "\n" in text:
+            raise GitSafetyViolation(f"Worktree '{worktree_path}' .git has unexpected content.")
+        gitdir = Path(text[len("gitdir:"):].strip()).resolve()
+        # --git-common-dir also works when repo_root is itself a linked worktree (.git is a file)
+        common = subprocess.run(["git", "rev-parse", "--path-format=absolute", "--git-common-dir"],
+                                cwd=str(self.repo_root), capture_output=True, text=True, check=True).stdout.strip()
+        expected_parent = (Path(common) / "worktrees").resolve()
+        if gitdir.parent != expected_parent:
+            raise GitSafetyViolation(f"Worktree '{worktree_path}' gitdir escapes {expected_parent}.")
+
     def _run_git(self, args: List[str], cwd: Optional[Path] = None) -> Tuple[int, str, str]:
         working_dir = cwd or self.repo_root
-        cmd = ["git"] + args
+        resolved_cwd = Path(working_dir).resolve()
+        if resolved_cwd != self.repo_root.resolve() and resolved_cwd.is_relative_to(self.worktree_base.resolve()):
+            self._verify_worktree_link(resolved_cwd)
+        cmd = ["git"] + _GIT_HARDENING + args
         proc = subprocess.run(
             cmd,
             cwd=str(working_dir),
@@ -67,15 +98,13 @@ class GitManager:
 
     def remove_worktree(self, worktree_path: Path, branch_name: Optional[str] = None) -> bool:
         """Removes the worktree and optionally deletes the job branch."""
-        import tempfile
         path = Path(worktree_path)
         resolved = path.resolve()
-        resolved_base = WORKTREE_BASE_DIR.resolve()
-        resolved_temp = Path(tempfile.gettempdir()).resolve()
-
-        # Confine removal strictly to authorized worktree or temp directories
-        if not (resolved.is_relative_to(resolved_base) or resolved.is_relative_to(resolved_temp)):
+        # Confine removal strictly to job-<8 hex> directories directly under the worktree base
+        if resolved.parent != self.worktree_base.resolve() or not _JOB_DIR_RE.fullmatch(resolved.name):
             raise GitSafetyViolation(f"Refusing to remove worktree outside authorized base directory: {path}")
+        if branch_name is not None and not _JOB_BRANCH_RE.fullmatch(branch_name):
+            raise GitSafetyViolation(f"Refusing to delete unexpected branch name: {branch_name!r}")
 
         if path.exists():
             self._run_git(["worktree", "remove", "--force", str(path)])
@@ -88,7 +117,7 @@ class GitManager:
         self._run_git(["worktree", "prune"])
 
         if branch_name:
-            self._run_git(["branch", "-D", branch_name])
+            self._run_git(["branch", "-D", "--", branch_name])
 
         return not path.exists()
 

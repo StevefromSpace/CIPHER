@@ -17,7 +17,7 @@ $cipherHome = Join-Path $env:USERPROFILE 'cipher-home'
 $oldHome = Join-Path $env:USERPROFILE 'cipher-jarvis'
 if ((Test-Path $oldHome) -and -not (Test-Path $cipherHome)) { $cipherHome = $oldHome }
 
-$exe = Get-ChildItem -Path $BuildDir -Filter cipher.exe -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
+$exe = @((Join-Path $BuildDir 'cipher.exe'), (Join-Path $BuildDir 'Release\cipher.exe')) | Where-Object { Test-Path -LiteralPath $_ -PathType Leaf } | Select-Object -First 1 | ForEach-Object { Get-Item -LiteralPath $_ }
 if (-not $exe) { throw "cipher.exe not found under $BuildDir. Build first (scripts\verify.ps1 -BuildDir <dir>) or pass -BuildDir." }
 $hasClaude = [bool](Get-Command claude -ErrorAction SilentlyContinue)
 $hasCodex = [bool](Get-Command codex -ErrorAction SilentlyContinue)

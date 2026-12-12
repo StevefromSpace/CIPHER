@@ -10,6 +10,7 @@ from typing import Optional, Sequence
 
 _EOF = object()
 MAX_PENDING_LINES = 256  # reply lines buffered before the oldest is dropped
+MAX_LINE_CHARS = 1 << 20
 MAX_ABANDONED = 256  # cancelled ids remembered; oldest forgotten beyond this
 
 
@@ -33,7 +34,8 @@ class CipherLink:
 
     @staticmethod
     def _pump(proc, lines) -> None:
-        for line in proc.stdout:
+        # Bounded readline: a child emitting an endless line must not exhaust memory.
+        for line in iter(lambda: proc.stdout.readline(MAX_LINE_CHARS), ""):
             _put_drop_oldest(lines, line)
         _put_drop_oldest(lines, _EOF)
 
