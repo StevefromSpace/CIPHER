@@ -8,7 +8,10 @@ list of what is open. If it disagrees with code, the code wins; fix this file.
 
 - Coding preview (abilities #5, DECISIONS 33): `cipher preview <folder> "<task>"`, `src/orchestration/coding_preview.cpp`; diff only, never commits or pushes; tested with a scripted agent, no live agent run (needs owner approval).
 - Repo: `StevefromSpace/CIPHER`, default branch `main`.
-- Current `main` SHA: `8fdba46` (merge of PR #177), CI 5/5 green, 2026-12-12. #176 refuses over-cap CLI prompts
+- Current `main` SHA: `b8bcf6f` (merge of PR #183), CI 5/5 green, local verify 42/42, 2026-12-12. Since #177:
+  abilities board and DECISIONS 33 (#179); own wake-word detector (#180); system status, reminders,
+  open apps (#181); coding preview (#182); own web search, opt-in, Windows only (#183).
+- Before that: `8fdba46` (merge of PR #177). #176 refuses over-cap CLI prompts
   before charging and logs usage-write failures (audit L2/L4); #177 refuses NTFS alias paths (audit P12).
 - Before that: `57566b9` (merge of PR #174), local verify 42/42. Since #169:
   Ollama removed and llama.cpp default ON (#171, DECISIONS 32); security audit 2026-12-12 recorded in
