@@ -47,10 +47,24 @@ class TestGitManager(unittest.TestCase):
         with self.assertRaises(GitSafetyViolation):
             self.git_mgr.validate_safety(self.temp_dir, ["/etc/passwd"])
 
+    def test_remove_worktree_rejects_bad_names(self):
+        with self.assertRaises(GitSafetyViolation):
+            self.git_mgr.remove_worktree(self.temp_dir / "notajob")
+        with self.assertRaises(GitSafetyViolation):
+            self.git_mgr.remove_worktree(self.temp_dir / "x" / "job-a1b2c3d4")
+        with self.assertRaises(GitSafetyViolation):
+            self.git_mgr.remove_worktree(self.temp_dir / "job-a1b2c3d4", "main")
+
+    def test_forged_gitdir_is_rejected(self):
+        wt = self.temp_dir / "job-a1b2c3d4"
+        wt.mkdir()
+        (wt / ".git").write_text("gitdir: " + str(self.temp_dir), encoding="utf-8")
+        with self.assertRaises(GitSafetyViolation):
+            self.git_mgr._run_git(["status"], cwd=wt)
 
     def test_untracked_file_content_changes_alter_candidate_fingerprint(self):
         """Untracked file addition and subsequent content mutations alter the candidate fingerprint."""
-        worktree_path, branch_name = self.git_mgr.create_worktree("untracktest")
+        worktree_path, branch_name = self.git_mgr.create_worktree("a1b2c3d4")
         try:
             base_commit = self.git_mgr.get_current_head()
             fp_clean = self.git_mgr.compute_candidate_fingerprint(worktree_path, base_commit=base_commit)
@@ -73,7 +87,7 @@ class TestGitManager(unittest.TestCase):
 
     def test_staged_file_content_change_alters_fingerprint(self):
         """Changing the contents of a staged file changes the fingerprint even when path and status remain unchanged."""
-        worktree_path, branch_name = self.git_mgr.create_worktree("stagedtest")
+        worktree_path, branch_name = self.git_mgr.create_worktree("b1b2c3d4")
         try:
             base_commit = self.git_mgr.get_current_head()
 
@@ -105,7 +119,7 @@ class TestGitManager(unittest.TestCase):
 
     def test_binary_file_content_change_alters_fingerprint(self):
         """Mutating bytes of a binary file alters the candidate fingerprint."""
-        worktree_path, branch_name = self.git_mgr.create_worktree("binarytest")
+        worktree_path, branch_name = self.git_mgr.create_worktree("c1b2c3d4")
         try:
             base_commit = self.git_mgr.get_current_head()
             bin_file = worktree_path / "docs" / "test_asset.bin"
@@ -124,7 +138,7 @@ class TestGitManager(unittest.TestCase):
 
     def test_file_additions_deletions_and_renames_cannot_escape_detection(self):
         """File additions, deletions, and renames must all alter the candidate fingerprint."""
-        worktree_path, branch_name = self.git_mgr.create_worktree("lifecycletest")
+        worktree_path, branch_name = self.git_mgr.create_worktree("d1b2c3d4")
         try:
             base_commit = self.git_mgr.get_current_head()
             fp_baseline = self.git_mgr.compute_candidate_fingerprint(worktree_path, base_commit=base_commit)
@@ -154,7 +168,7 @@ class TestGitManager(unittest.TestCase):
 
     def test_candidate_fingerprint_is_stable_when_candidate_unchanged(self):
         """Candidate fingerprint is deterministic and stable across multiple evaluations."""
-        worktree_path, branch_name = self.git_mgr.create_worktree("stabilitytest")
+        worktree_path, branch_name = self.git_mgr.create_worktree("e1b2c3d4")
         try:
             base_commit = self.git_mgr.get_current_head()
 

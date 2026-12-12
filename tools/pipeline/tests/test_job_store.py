@@ -80,6 +80,20 @@ class TestJobStore(unittest.TestCase):
         self.assertIsNotNone(fetched)
         self.assertEqual(fetched.candidate_fingerprint, "abc123sha256hash")
 
+    def test_save_job_does_not_overwrite_terminal_status(self):
+        job = self.job_store.create_job("Cancel race")
+        stale = self.job_store.get_job(job.job_id)
+        self.job_store.update_status(job.job_id, JobStatus.CANCELLED, "cancelled")
+        stale.status = JobStatus.READY_FOR_APPROVAL
+        self.job_store.save_job(stale)
+        self.assertEqual(self.job_store.get_job(job.job_id).status, JobStatus.CANCELLED)
+
+    def test_get_job_missing_is_none_but_corrupt_raises(self):
+        self.assertIsNone(self.job_store.get_job("deadbeef"))
+        (self.test_dir / "badjob.json").write_text("{not json", encoding="utf-8")
+        with self.assertRaises(ValueError):
+            self.job_store.get_job("badjob")
+
 
 if __name__ == "__main__":
     unittest.main()

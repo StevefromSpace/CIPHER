@@ -13,7 +13,7 @@ from integrations.voice import real_adapters
 
 class FakeProc:
     def __init__(self, lines):
-        self.stdout = list(lines)
+        self.stdout = io.StringIO("".join(lines))
 
 
 class PumpBoundTest(unittest.TestCase):
@@ -75,6 +75,40 @@ class MainValidationTest(unittest.TestCase):
         code, err = self._exit_code(["--cipher", "x", "--config", "no/such/cipher.conf"])
         self.assertEqual(code, 2)
         self.assertIn("file not found", err)
+
+    def test_config_must_be_named_cipher_conf(self):
+        import os, tempfile
+        with tempfile.TemporaryDirectory() as d:
+            bad = os.path.join(d, "evil.conf")
+            open(bad, "w").close()
+            code, err = self._exit_code(["--cipher", "x", "--config", bad])
+        self.assertEqual(code, 2)
+        self.assertIn("cipher.conf", err)
+
+    def test_missing_cipher_exe_is_rejected(self):
+        code, err = self._exit_code(["--cipher", "no/such/cipher.exe", "--text-mode"])
+        self.assertEqual(code, 2)
+        self.assertIn("--cipher", err)
+
+
+class ProcessLaunchTest(unittest.TestCase):
+    def test_piper_in_cwd_is_rejected(self):
+        import os
+        with mock.patch("shutil.which", return_value=os.path.join(os.getcwd(), "piper.exe")):
+            with self.assertRaises(real_adapters.AdapterUnavailable):
+                real_adapters._resolve_piper()
+
+    def test_powershell_path_is_absolute_on_windows(self):
+        import os, sys
+        if sys.platform == "win32":
+            self.assertTrue(os.path.isabs(real_adapters._powershell_exe()))
+
+    def test_pump_bounds_line_length(self):
+        import io
+        proc = types.SimpleNamespace(stdout=io.StringIO("x" * (link.MAX_LINE_CHARS + 5) + "\n"))
+        q = queue.Queue()
+        link.CipherLink._pump(proc, q)
+        self.assertLessEqual(len(q.get_nowait()), link.MAX_LINE_CHARS)
 
 
 class SttModelTest(unittest.TestCase):

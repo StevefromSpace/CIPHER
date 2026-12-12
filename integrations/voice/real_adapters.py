@@ -5,6 +5,8 @@ Each constructor raises AdapterUnavailable with a clear message if its dependenc
 """
 
 import inspect
+import os
+import shutil
 import subprocess
 import sys
 import threading
@@ -16,6 +18,23 @@ FRAME = 512  # samples per frame (32 ms), the size silero-vad expects at 16 kHz
 
 class AdapterUnavailable(Exception):
     pass
+
+
+def _powershell_exe() -> str:
+    """Absolute Windows PowerShell path so a planted powershell.exe in cwd/PATH is never run."""
+    if sys.platform != "win32":
+        return "powershell"
+    return os.path.join(os.environ.get("SystemRoot", r"C:\Windows"), "System32", "WindowsPowerShell", "v1.0", "powershell.exe")
+
+
+def _resolve_piper() -> str:
+    """Resolve piper via PATH, rejecting a binary found in the current working directory."""
+    found = shutil.which("piper")
+    if not found:
+        raise AdapterUnavailable("piper executable not found on PATH")
+    if os.path.normcase(os.path.dirname(os.path.abspath(found))) == os.path.normcase(os.getcwd()):
+        raise AdapterUnavailable(f"refusing piper found in the current directory: {found}")
+    return found
 
 
 def _need(module: str, pip_name: str):
@@ -151,7 +170,7 @@ class SapiTts:
     def speak(self, sentence: str) -> None:
         try:
             self._proc = subprocess.Popen(
-                ["powershell", "-NoProfile", "-NonInteractive", "-Command", self._SCRIPT],
+                [_powershell_exe(), "-NoProfile", "-NonInteractive", "-Command", self._SCRIPT],
                 stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, text=True)
             self._proc.stdin.write(sentence)
             self._proc.stdin.close()
@@ -177,16 +196,17 @@ class PiperTts:
         self._proc: Optional[subprocess.Popen] = None
         self._thread: Optional[threading.Thread] = None
         self._last_error: Optional[str] = None
+        self._exe = _resolve_piper()
         try:
-            subprocess.run(["piper", "--help"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
+            subprocess.run([self._exe, "--help"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
         except OSError as exc:
-            raise AdapterUnavailable(f"piper executable not found on PATH: {exc}") from exc
+            raise AdapterUnavailable(f"piper executable not runnable: {exc}") from exc
 
     def last_error(self) -> Optional[str]:
         return self._last_error
 
     def speak(self, sentence: str) -> None:
-        proc = subprocess.Popen(["piper", "--model", self._model, "--output-raw"], stdin=subprocess.PIPE,
+        proc = subprocess.Popen([self._exe, "--model", self._model, "--output-raw"], stdin=subprocess.PIPE,
                                 stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
         self._proc = proc
 

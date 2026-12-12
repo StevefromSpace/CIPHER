@@ -18,9 +18,7 @@ class TestMCPServer(unittest.TestCase):
     def setUp(self):
         import os
         self._orig_mock = os.environ.get("CIPHER_PIPELINE_ALLOW_MOCK")
-        self._orig_test = os.environ.get("CIPHER_TEST_MODE")
         os.environ["CIPHER_PIPELINE_ALLOW_MOCK"] = "1"
-        os.environ["CIPHER_TEST_MODE"] = "1"
 
     def tearDown(self):
         import os
@@ -28,10 +26,6 @@ class TestMCPServer(unittest.TestCase):
             os.environ["CIPHER_PIPELINE_ALLOW_MOCK"] = self._orig_mock
         else:
             os.environ.pop("CIPHER_PIPELINE_ALLOW_MOCK", None)
-        if self._orig_test is not None:
-            os.environ["CIPHER_TEST_MODE"] = self._orig_test
-        else:
-            os.environ.pop("CIPHER_TEST_MODE", None)
 
     def test_use_mock_disallowed_without_env_flag(self):
         import os
@@ -73,13 +67,23 @@ class TestMCPServer(unittest.TestCase):
         self.assertEqual(result_data.get("job_id"), job_id)
         self.assertIn("verification_results", result_data)
 
+        # No env bypass: without a TTY (even with CIPHER_TEST_MODE=1) or with --confirm, approval is refused
+        import os
+        os.environ["CIPHER_TEST_MODE"] = "1"
+        try:
+            with patch("sys.stdin.isatty", return_value=False), patch("builtins.input", return_value="y"):
+                self.assertFalse(confirm_pipeline_commit(job_id, auto_confirm=False))
+            self.assertFalse(confirm_pipeline_commit(job_id, auto_confirm=True))
+        finally:
+            os.environ.pop("CIPHER_TEST_MODE", None)
+
         # Test owner aborts confirmation
-        with patch("builtins.input", return_value="n"):
+        with patch("sys.stdin.isatty", return_value=True), patch("builtins.input", return_value="n"):
             aborted = confirm_pipeline_commit(job_id, auto_confirm=False)
             self.assertFalse(aborted, "Owner answering 'n' must abort commit authorization")
 
         # Test owner approves confirmation
-        with patch("builtins.input", return_value="y"):
+        with patch("sys.stdin.isatty", return_value=True), patch("builtins.input", return_value="y"):
             approved = confirm_pipeline_commit(job_id, commit_message="Owner verified commit", auto_confirm=False)
             self.assertTrue(approved, "Owner answering 'y' must approve local commit")
 

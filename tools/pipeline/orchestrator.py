@@ -229,7 +229,7 @@ class PipelineOrchestrator:
                 # Step 3b: Independent Verification (Run CIPHER test suites)
                 self.job_store.update_status(job_id, JobStatus.VERIFYING, "Executing independent test verification")
                 verifier = Verifier(worktree_path)
-                test_results = verifier.run_tests(git_diff=diff_text)
+                test_results = verifier.run_tests(modified_files=modified_files)
                 job = self.job_store.get_job(job_id)
                 job.verification_results = test_results
                 self.job_store.save_job(job)

@@ -20,20 +20,18 @@ class Verifier:
     def __init__(self, target_dir: Optional[Path] = None):
         self.target_dir = Path(target_dir) if target_dir else REPO_ROOT
 
-    def _detect_code_changes(self, worktree_path: Path, git_diff: str) -> bool:
-        """Determines if C++ source, headers, or build configurations were modified."""
+    def _detect_code_changes(self, modified_files: List[str]) -> bool:
+        """Determines if C++ source, headers, or build configurations were modified.
+
+        modified_files comes from `git diff --name-only -z` (GitManager.get_worktree_diff), so
+        quoted/escaped paths in diff headers cannot hide a code change.
+        """
         code_patterns = [
             r"\.(cpp|cxx|cc|c|hpp|hxx|h)$",
-            r"CMakeLists\.txt",
+            r"(^|/)CMakeLists\.txt$",
             r"\.cmake$"
         ]
-        # Check git diff headers
-        for line in git_diff.splitlines():
-            if line.startswith("diff --git"):
-                for pat in code_patterns:
-                    if re.search(pat, line, re.IGNORECASE):
-                        return True
-        return False
+        return any(re.search(pat, f, re.IGNORECASE) for f in modified_files for pat in code_patterns)
 
     def build_worktree(self, worktree_path: Path) -> Dict[str, Any]:
         """Configures and builds the isolated worktree using CMake and Ninja."""
@@ -102,13 +100,14 @@ class Verifier:
 
         return {"success": True, "build_dir": build_dir}
 
-    def run_tests(self, git_diff: str = "") -> Dict[str, Any]:
+    def run_tests(self, modified_files: Optional[List[str]] = None) -> Dict[str, Any]:
         """Executes test verification.
 
         If code changes were made, compiles the worktree in an isolated build dir.
-        If non-code changes (e.g. docs), verifies against baseline binaries.
+        If non-code changes (e.g. docs), verifies against the trusted baseline binaries in
+        REPO_ROOT/build only; binaries inside the worktree are never executed unless built here.
         """
-        is_code_change = self._detect_code_changes(self.target_dir, git_diff)
+        is_code_change = self._detect_code_changes(modified_files or [])
 
         results: Dict[str, Any] = {
             "all_passed": True,
@@ -132,10 +131,9 @@ class Verifier:
             results["built_from_worktree"] = True
             build_dir = self.target_dir / "build"
         else:
-            # Documentation / non-code change: verify with existing baseline build
-            build_dir = self.target_dir / "build"
-            if not build_dir.exists():
-                build_dir = REPO_ROOT / "build"
+            # Documentation / non-code change: the worktree build dir is agent-writable and
+            # gitignored (invisible to diff/fingerprint), so only trusted baseline binaries run.
+            build_dir = REPO_ROOT / "build"
 
         for target in TEST_TARGETS:
             binary_name = target.name
@@ -151,7 +149,7 @@ class Verifier:
             try:
                 proc = subprocess.run(
                     [str(binary_path)],
-                    cwd=str(self.target_dir),
+                    cwd=str(self.target_dir if results["built_from_worktree"] else REPO_ROOT),
                     capture_output=True,
                     text=True,
                     timeout=TEST_TIMEOUT_SECONDS
@@ -193,4 +191,4 @@ class Verifier:
 
     def run_baseline_tests(self) -> Dict[str, Any]:
         """Runs the verified baseline test suite directly against REPO_ROOT/build."""
-        return Verifier(REPO_ROOT).run_tests(git_diff="")
+        return Verifier(REPO_ROOT).run_tests()

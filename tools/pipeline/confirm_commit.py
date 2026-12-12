@@ -50,13 +50,11 @@ def confirm_pipeline_commit(
     print(f"Diff Summary:         {len(job.git_diff.splitlines()) if job.git_diff else 0} diff lines")
     print("-----------------------------------------------------------------")
 
-    import os
     if auto_confirm:
-        if os.environ.get("CIPHER_TEST_MODE") != "1":
-            print("Error: --confirm flag is strictly restricted to test mode (CIPHER_TEST_MODE=1).", file=sys.stderr)
-            return False
+        print("Error: non-interactive --confirm is not supported; owner approval requires a TTY prompt.", file=sys.stderr)
+        return False
     else:
-        if not sys.stdin.isatty() and os.environ.get("CIPHER_TEST_MODE") != "1":
+        if not sys.stdin.isatty():
             print("Error: Interactive owner confirmation requires an active TTY terminal.", file=sys.stderr)
             return False
         try:
