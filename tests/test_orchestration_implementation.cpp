@@ -652,6 +652,11 @@ void test_secret_and_protected_gate() {
               !path_in_write_scope(WritePolicy::Default, "third_party/a.c") && !path_in_write_scope(WritePolicy::DocsOnly, "docs/secrets.md") &&
               path_in_write_scope(WritePolicy::Default, "src/x.cpp") && path_in_write_scope(WritePolicy::DocsOnly, "docs/NOTE.md"),
           "scope: integrations/ and is_protected_path() paths refused, normal paths allowed");
+    check(!path_in_write_scope(WritePolicy::Default, "tests./x.cpp") && !path_in_write_scope(WritePolicy::Default, "CMakeLists.txt ") &&
+              !path_in_write_scope(WritePolicy::Default, "GITHUB~1/workflows/ci.yml") &&
+              !path_in_write_scope(WritePolicy::Default, "src/x.cpp::$DATA") && !path_in_write_scope(WritePolicy::Default, "AGENTS.md.") &&
+              path_in_write_scope(WritePolicy::Default, "src/a.b.cpp") && path_in_write_scope(WritePolicy::DocsOnly, "docs/v1.0.md"),
+          "scope: NTFS alias spellings of blocked paths are refused");
 
     const fs::path root = fresh_base("integrations-tool") / "wt";
     fs::create_directories(root);

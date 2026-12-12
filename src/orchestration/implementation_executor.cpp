@@ -125,6 +125,23 @@ bool path_in_write_scope(WritePolicy policy, const std::string& raw) {
     std::string path;
     for (char c : raw) path += c == '\\' ? '/' : static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
     while (path.rfind("./", 0) == 0) path.erase(0, 2);
+    // NTFS aliases ("x::$data" streams, 8.3 names like github~1, "cipher.conf.") name the same file as the plain
+    // spelling compared below: refuse the first two, strip trailing dots/spaces from each segment.
+    for (std::size_t i = 0; i < path.size(); ++i)
+        if (path[i] == ':' || (path[i] == '~' && i + 1 < path.size() && std::isdigit(static_cast<unsigned char>(path[i + 1]))))
+            return false;
+    std::string cleaned;
+    std::size_t start = 0;
+    while (true) {
+        const std::size_t slash = path.find('/', start);
+        std::string part = path.substr(start, slash == std::string::npos ? std::string::npos : slash - start);
+        while (!part.empty() && (part.back() == '.' || part.back() == ' ')) part.pop_back();
+        cleaned += part;
+        if (slash == std::string::npos) break;
+        cleaned += '/';
+        start = slash + 1;
+    }
+    path = cleaned;
     // Prefix list mirrors default_worktree_policy()/default_docs_only_policy() blacklists.
     // integrations/ is imported and run on the host by the python QA profile, so agent-written files there are code execution.
     std::vector<std::string> blocked = {".git", ".github", "tools/", "tests/", "cmakelists.txt", "docs/agent_role_contract.md",

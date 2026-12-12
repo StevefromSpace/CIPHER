@@ -169,6 +169,11 @@ class GitManager:
             parts = norm.split("/")
             if ".." in parts or norm.startswith("/") or (len(norm) > 1 and norm[1] == ":"):
                 raise GitSafetyViolation(f"Path escape attempt '{f}' outside worktree is prohibited.")
+            # NTFS aliases: "file::$DATA" streams, 8.3 short names (GITHUB~1), and trailing dots/spaces
+            # ("cipher.conf.") all name the same file as the plain spelling the checks below compare against.
+            if ":" in norm or any(re.search(r"~\d", part) for part in parts):
+                raise GitSafetyViolation(f"Path '{f}' uses a Windows alias form, which is prohibited.")
+            norm = "/".join(part.rstrip(". ") for part in parts)
 
             try:
                 resolved_file = (Path(worktree_path) / cleaned).resolve()
