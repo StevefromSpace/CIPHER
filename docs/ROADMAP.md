@@ -223,7 +223,7 @@ Handover: `docs/HANDOFF.md`.
 
 ### assistant mode: local-first, frontier-optional (built, opt-in)
 
-Owner decision 2026-12-08 (DECISIONS 28): an optional router may use Claude or an OpenAI-compatible model at runtime, off by default, local always the fallback. Phases in `docs/ASSISTANT_PLAN.md`. Merged: router (#136, #139), notes (#134, #138), dashboard (#135), `claude` CLI transport (#137), voice robustness and launcher `scripts/cipher.bat` (#141, #142, #144), local abilities (#143, DECISIONS 29), persistent day caps (#147, DECISIONS 30), mic device choice (#149). Not built: a Codex/OpenAI CLI fallback (the Codex CLI is not installed), actions beyond read-only files (needs an owner permission design). Quickstart: `docs/QUICKSTART.md`.
+Owner decision 2026-12-08 (DECISIONS 28): an optional router may use Claude or an OpenAI-compatible model at runtime, off by default, local always the fallback. Phases in `docs/ASSISTANT_PLAN.md`. Merged: router (#136, #139), notes (#134, #138), dashboard (#135), `claude` CLI transport (#137), voice robustness and launcher `scripts/cipher.bat` (#141, #142, #144), local abilities (#143, DECISIONS 29), persistent day caps (#147, DECISIONS 30), mic device choice (#149), Codex frontier and coding agent (#153, #155, #165, both live checks passed), no Ollama required with in-process llama.cpp recommended (#167-#169, DECISIONS 31). Not built: actions beyond read-only files (needs an owner permission design). Quickstart: `docs/QUICKSTART.md`.
 
 ### Later: voice, interfaces, planning, learning, and self-improvement
 
