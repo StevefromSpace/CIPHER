@@ -20,7 +20,11 @@ constexpr std::size_t kMaxPromptChars = 3900;  // below the Windows command line
 constexpr int kGitTimeoutMs = 60000;
 
 const char* const kProtocol =
-    "You are the implementation agent for a git worktree. Reply with ONE JSON object and nothing else.\n"
+    // Codex still offers its own file-edit tool; without this line it tries it, the read-only sandbox refuses,
+    // and it replies {"done":false} instead of a tool call (live check, 2026-12-12).
+    "You are the implementation agent for a git worktree. You cannot run commands or edit files yourself: do not "
+    "use any of your own tools. CIPHER runs the tool you name and returns its result in HISTORY on the next turn. "
+    "Reply with ONE JSON object and nothing else.\n"
     "Tool call: {\"tool\":NAME,\"path\":P,\"content\":C,\"old_text\":A,\"new_text\":B,\"pattern\":S}"
     " using only the fields a tool needs.\n"
     "Tools: fs.read(path) fs.list(path) fs.search(path,pattern) fs.write(path,content) "
