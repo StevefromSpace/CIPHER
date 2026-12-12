@@ -11,7 +11,8 @@ import subprocess
 import sys
 import urllib.request
 
-OLLAMA_TAGS_URL = "http://127.0.0.1:11434/api/tags"
+OLLAMA_DEFAULT_PORT = 11434
+CONFIG_FILE_NAME = "cipher.conf"
 OLLAMA_TIMEOUT_SECONDS = 3
 SAPI_TIMEOUT_SECONDS = 20
 SAPI_VOICE_COUNT_COMMAND = (
@@ -89,22 +90,23 @@ def parse_ollama_tags(payload_text):
     return sorted(names)
 
 
-def fetch_ollama_tags(opener=urllib.request.urlopen):
+def fetch_ollama_tags(opener=urllib.request.urlopen, port=OLLAMA_DEFAULT_PORT):
     """GET the loopback Ollama tag list. Returns (model_names, error_text)."""
+    url = f"http://127.0.0.1:{port}/api/tags"
     try:
-        with opener(OLLAMA_TAGS_URL, timeout=OLLAMA_TIMEOUT_SECONDS) as response:
+        with opener(url, timeout=OLLAMA_TIMEOUT_SECONDS) as response:
             body = response.read(1024 * 1024).decode("utf-8", errors="replace")
         return parse_ollama_tags(body), None
     except (OSError, ValueError) as error:
         return None, str(error)
 
 
-def check_ollama(opener=urllib.request.urlopen):
+def check_ollama(opener=urllib.request.urlopen, port=OLLAMA_DEFAULT_PORT):
     """Return (passed, lines) for Ollama reachability and installed models."""
-    models, error = fetch_ollama_tags(opener)
+    models, error = fetch_ollama_tags(opener, port)
     if error is not None:
         return False, [
-            f"MISSING  Ollama not reachable at 127.0.0.1:11434 ({error}). "
+            f"MISSING  Ollama not reachable at 127.0.0.1:{port} ({error}). "
             "Start it with: ollama serve"
         ]
     if not models:
@@ -113,6 +115,47 @@ def check_ollama(opener=urllib.request.urlopen):
         ]
     lines = [f"PASS  Ollama reachable, {len(models)} model(s): {', '.join(models)}"]
     return True, lines
+
+
+def read_cipher_conf(path):
+    """Return {key: value} from a cipher.conf file. Missing file gives {}; '#' lines are comments."""
+    try:
+        with open(path, encoding="utf-8") as handle:
+            lines = handle.read().splitlines()
+    except OSError:
+        return {}
+    values = {}
+    for line in lines:
+        text = line.strip()
+        if not text or text.startswith("#") or "=" not in text:
+            continue
+        key, value = text.split("=", 1)
+        values[key.strip()] = value.strip()
+    return values
+
+
+def check_llama_model(model_path):
+    """Return (passed, line) for a llama.cpp .gguf model file."""
+    if not os.path.isfile(model_path):
+        return False, f"MISSING  llama_model_path not found: {model_path}. Point it at a .gguf file in cipher.conf"
+    if not model_path.lower().endswith(".gguf"):
+        return False, f"MISSING  llama_model_path is not a .gguf file: {model_path}. Use a .gguf model"
+    return True, f"PASS  llama.cpp model: {model_path}"
+
+
+def check_local_model(config, opener=urllib.request.urlopen):
+    """Return (passed, lines) for the local model named in cipher.conf.
+
+    ollama_port wins (checked as today, on that port); otherwise llama_model_path; otherwise info only.
+    """
+    port = config.get("ollama_port")
+    if port:
+        return check_ollama(opener, port=port)
+    model_path = config.get("llama_model_path")
+    if model_path:
+        passed, line = check_llama_model(model_path)
+        return passed, [line]
+    return True, ["INFO  no local model configured (frontier-only mode)"]
 
 
 def check_optional_packages(find_spec=importlib.util.find_spec):
@@ -180,8 +223,9 @@ def run_doctor(repo_root, write=print, adapters=None):
         check_python_version(),
         check_cipher_exe(repo_root),
     ]
-    ollama_ok, ollama_lines = check_ollama()
-    checks.extend((ollama_ok, line) for line in ollama_lines)
+    config = read_cipher_conf(os.path.join(repo_root, CONFIG_FILE_NAME))
+    local_ok, local_lines = check_local_model(config)
+    checks.extend((local_ok, line) for line in local_lines)
     checks.extend(check_optional_packages())
     checks.append(check_sapi())
     checks.append(check_microphone())
