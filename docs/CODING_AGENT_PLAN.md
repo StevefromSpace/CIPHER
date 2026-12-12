@@ -24,14 +24,18 @@ issue in a scratch repository:
 - [x] CIPHER frontier via Codex: `frontier_transport=codex_cli`, launcher `-Frontier codex` (#153).
 - [x] Codex agent for the pipeline (#155): `orchestration_agent=codex` -> `CodexToolAgent` (same JSON protocol as
       `ClaudeToolAgent`), shared `codex exec` runner in `cipher_orchestration`, fake-runner tests.
-- [ ] Owner runs `codex login` once (blocks every live Codex check).
-- [ ] Live check 1: one CIPHER question through Codex; record tokens from `turn.completed.usage`.
-- [ ] Live check 2: one Codex `job` run on a throwaway issue to CI green; record call count; close the PR unmerged.
+- [x] Owner runs `codex login` once (done 2026-12-12, ChatGPT login).
+- [x] Live check 1 (2026-12-12): "who are you" via `frontier_transport=codex_cli` answered as CIPHER in 16.3 s.
+      A minimal `codex exec` costs 11,616 input tokens (9,216 cached) and 5 output tokens.
+- [x] Live check 2 (2026-12-12): job for throwaway issue #164 with `orchestration_agent=codex`. First run failed
+      ("agent reply names no tool": Codex used its own tools); fixed in #165 (approval_policy=never, prompt
+      forbids own tools). Second run: Codex wrote the file, QA PASS, PR #166 CI 5/5 green, closed unmerged.
+      About 8 live Codex calls in total.
 - [x] Refactor pass from a ranked audit, one behaviour-preserving PR each: shared `trim` (#156), rename to
       CIPHER (#157), `main()` split (#158), table-driven config (#159), memory loader split (#160), atomic
       writes for agent edits/job tasks/PR body (#161), shared `to_lower` (#162). Every source file is under 800
       lines. Left on purpose: POSIX helpers in `process_runner.cpp` (cannot be tested on Windows).
-- [ ] Docs: PROJECT_STATE, HANDOFF, ROADMAP, DECISIONS updated with the result.
+- [x] Docs: PROJECT_STATE, HANDOFF, ROADMAP, DECISIONS updated with the result (DECISIONS 31 for no-Ollama).
 
 ## Questions for the owner
 
