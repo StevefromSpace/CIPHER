@@ -3,6 +3,7 @@
 #include "cipher/orchestration/claude_executor.hpp"
 #include "cipher/orchestration/codex_executor.hpp"
 #include "cipher/orchestration/commit_sha.hpp"
+#include "cipher/orchestration/content_guard.hpp"
 
 #include <nlohmann/json.hpp>
 
@@ -125,11 +126,14 @@ bool path_in_write_scope(WritePolicy policy, const std::string& raw) {
     for (char c : raw) path += c == '\\' ? '/' : static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
     while (path.rfind("./", 0) == 0) path.erase(0, 2);
     // Prefix list mirrors default_worktree_policy()/default_docs_only_policy() blacklists.
-    std::vector<std::string> blocked = {".git", ".github", "tools/", "tests/", "cmakelists.txt", "docs/agent_role_contract.md"};
+    // integrations/ is imported and run on the host by the python QA profile, so agent-written files there are code execution.
+    std::vector<std::string> blocked = {".git", ".github", "tools/", "tests/", "cmakelists.txt", "docs/agent_role_contract.md",
+                                        "integrations/"};
     if (policy == WritePolicy::DocsOnly)
         for (const char* extra : {"docs/release", "release", "license", "docs/license"}) blocked.push_back(extra);
     for (const std::string& prefix : blocked)
         if (path.rfind(prefix, 0) == 0) return false;
+    if (is_protected_path(path)) return false;  // .claude/, agents.md, third_party/, *.env*, *secret*, *credential*
     if (policy == WritePolicy::Default) return true;
     const bool markdown = path.size() > 3 && path.compare(path.size() - 3, 3, ".md") == 0;
     return markdown || path.rfind("docs/", 0) == 0;
@@ -215,6 +219,11 @@ RoleResult ImplementationExecutor::execute_implementation() {
         for (std::string name; std::getline(list, name, '\0');)
             if (!path_in_write_scope(settings_.write_policy, name)) out_of_scope += " " + name;
         if (!out_of_scope.empty()) return failed("out-of-scope paths changed:" + out_of_scope, &tools);
+        // Nothing the model wrote may reach a commit (and then origin) if it looks like a credential. --text: scan
+        // files git would call binary too. The message never echoes the match.
+        const ProcessResult staged = git({"diff", "--cached", "--text", "HEAD"});
+        if (staged.exit_code != 0) return failed("git diff failed", &tools);
+        if (has_secret_marker(staged.stdout_text)) return failed("possible secret in staged changes; not committed", &tools);
         // --no-verify skips only pre-commit/commit-msg; the empty hooksPath disables prepare-commit-msg/post-commit
         // too, and no signing: a repository hook or signing prompt must not run on behalf of the model.
         if (git({"-c", "user.name=CIPHER", "-c", "user.email=cipher@localhost", "-c", "commit.gpgsign=false",

@@ -47,6 +47,7 @@ private:
 
     ProcessResult git(const std::vector<std::string>& args);
     std::vector<std::string> changed_files();
+    std::string unsafe_to_push();  // non-empty reason when the branch holds a protected path or a secret
     bool head_matches(const JobRecord& job);
     void note(const std::string& line) const;
 
