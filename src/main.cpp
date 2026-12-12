@@ -142,6 +142,8 @@ int run_serve_mode(const cipher::Config& cfg, cipher::Logger& log, cipher::IAssi
         const bool use_codex = cfg.frontier_transport == "codex_cli";
         const bool use_cli = use_codex || cfg.frontier_transport == "claude_cli";
         frontier_config.cli = use_cli;
+        // The CLI transports refuse longer prompts; refusing here keeps them from being charged first.
+        if (use_cli) frontier_config.max_prompt_bytes = use_codex ? cipher::kCodexCliMaxPromptBytes : cipher::kClaudeCliMaxPromptBytes;
         if (!use_cli) frontier_config.api_key = cipher::read_env_value(cfg.frontier_key_env);
         frontier_config.limits = {static_cast<std::size_t>(cfg.frontier_max_requests_session),
                                   static_cast<std::size_t>(cfg.frontier_max_requests_day),
