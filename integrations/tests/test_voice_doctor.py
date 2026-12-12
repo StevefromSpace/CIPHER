@@ -1,7 +1,9 @@
 """Unit tests for the voice setup doctor parsing, with all probes mocked."""
 
 import io
+import os
 import subprocess
+import tempfile
 import unittest
 from unittest import mock
 
@@ -92,6 +94,67 @@ class TestCheckPythonVersion(unittest.TestCase):
         ok, line = doctor.check_python_version((3, 8, 0))
         self.assertFalse(ok)
         self.assertTrue(line.startswith("MISSING"))
+
+
+class TestReadCipherConf(unittest.TestCase):
+    def test_parses_key_values_and_skips_comments(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = os.path.join(folder, "cipher.conf")
+            with open(path, "w", encoding="utf-8") as handle:
+                handle.write("# ollama_port = 11434\nollama_port = 11500\n\nmemory_file = a.txt\n")
+            config = doctor.read_cipher_conf(path)
+        self.assertEqual(config, {"ollama_port": "11500", "memory_file": "a.txt"})
+
+    def test_missing_file_gives_empty_config(self):
+        self.assertEqual(doctor.read_cipher_conf(os.path.join("no", "such", "cipher.conf")), {})
+
+
+class TestCheckLocalModel(unittest.TestCase):
+    def test_ollama_port_checks_that_port(self):
+        seen = []
+
+        def opener(url, timeout):
+            seen.append(url)
+            return io.BytesIO(b'{"models": [{"name": "qwen2.5:3b"}]}')
+
+        ok, lines = doctor.check_local_model({"ollama_port": "11500"}, opener)
+        self.assertTrue(ok)
+        self.assertEqual(seen, ["http://127.0.0.1:11500/api/tags"])
+
+    def test_ollama_port_takes_precedence_over_llama_model(self):
+        with mock.patch.object(doctor, "check_ollama", return_value=(False, ["MISSING x"])) as ollama:
+            ok, lines = doctor.check_local_model({"ollama_port": "11500", "llama_model_path": "m.gguf"})
+        ollama.assert_called_once()
+        self.assertEqual(ollama.call_args.kwargs["port"], "11500")
+        self.assertFalse(ok)
+
+    def test_llama_model_passes_for_existing_gguf_file(self):
+        with tempfile.TemporaryDirectory() as folder:
+            model = os.path.join(folder, "model.gguf")
+            open(model, "wb").close()
+            ok, lines = doctor.check_local_model({"llama_model_path": model})
+        self.assertTrue(ok)
+        self.assertTrue(lines[0].startswith("PASS"))
+
+    def test_llama_model_fails_when_file_missing(self):
+        with tempfile.TemporaryDirectory() as folder:
+            ok, lines = doctor.check_local_model({"llama_model_path": os.path.join(folder, "gone.gguf")})
+        self.assertFalse(ok)
+        self.assertTrue(lines[0].startswith("MISSING"))
+        self.assertIn("not found", lines[0])
+
+    def test_llama_model_fails_when_not_gguf(self):
+        with tempfile.TemporaryDirectory() as folder:
+            model = os.path.join(folder, "model.bin")
+            open(model, "wb").close()
+            ok, lines = doctor.check_local_model({"llama_model_path": model})
+        self.assertFalse(ok)
+        self.assertIn(".gguf", lines[0])
+
+    def test_frontier_only_is_info_and_passes(self):
+        ok, lines = doctor.check_local_model({})
+        self.assertTrue(ok)
+        self.assertIn("frontier-only mode", lines[0])
 
 
 if __name__ == "__main__":
