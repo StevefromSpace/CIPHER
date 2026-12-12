@@ -7,7 +7,11 @@ list of what is open. If it disagrees with code, the code wins; fix this file.
 ## 1. Repo state
 
 - Repo: `StevefromSpace/CIPHER`, default branch `main`.
-- Current `main` SHA: `1104600` (merge of PR #167), CI 5/5 green. Local verify 44/44 with
+- Current `main` SHA: `57566b9` (merge of PR #174), CI 5/5 green, local verify 42/42, 2026-12-12. Since #169:
+  Ollama removed and llama.cpp default ON (#171, DECISIONS 32); security audit 2026-12-12 recorded in
+  `docs/SECURITY_AUDIT_2026-12-12.md`, ungated fixes merged (#172 pipeline secret/protected-path gate, #173 Python
+  and launcher hardening, #174 serve/abilities/CLI hardening incl. LRU session eviction).
+- Before that: `1104600` (merge of PR #167), CI 5/5 green. Local verify 44/44 with
   `scripts/verify.ps1 -Llama` on the #169 branch, 2026-12-12. Since #162: Codex agent fix (#165) and both live Codex
   checks passed (see `docs/CODING_AGENT_PLAN.md`); no Ollama required (#167 docs, #168 voice doctor, #169
   frontier-only router + llama.cpp launcher preset + `verify.ps1 -Llama`, DECISIONS 31). In-process Qwen2.5-3B
@@ -116,8 +120,8 @@ list of what is open. If it disagrees with code, the code wins; fix this file.
 
 ## 7. Next actions
 
-1. Run a real `qwen2.5:3b` (and, once approved, a 7B) check of
-   `cipher --serve` with `ollama_port` set: record first-reply latency and a
+1. Run a real Qwen2.5-3B (and, once approved, a 7B) check of
+   `cipher --serve` with `llama_model_path` set: record first-reply latency and a
    few tutor replies in `docs/PROJECT_STATE.md`. Opt-in, local, no CI.
 2. S6 implementation only after owner approvals in section 5.3: scripted
    tests first (`docs/CLOUD_FALLBACK.md` acceptance list), adds the `source`
@@ -125,8 +129,7 @@ list of what is open. If it disagrees with code, the code wins; fix this file.
 3. Loopback HTTP wrapper: only after owner decision; keep it a thin wrapper
    over the same JSON contract.
 4. ContextBudget details: decide whether REPL `ask` should also use
-   `ConversationHistory`, and whether to replace the 64-session wipe with real
-   LRU. Both are small and need a test first.
+   `ConversationHistory`. (64-session LRU eviction done in #174.)
 5. Rust: only modular and justified per DECISIONS 27; no rewrite.
 6. Keep `docs/PROJECT_STATE.md` SHA and test count current after each merge.
 7. Voice assistant: concept only, not built, no owner approval implied:
