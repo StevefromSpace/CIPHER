@@ -6,6 +6,7 @@ list of what is open. If it disagrees with code, the code wins; fix this file.
 
 ## 1. Repo state
 
+- Coding preview (abilities #5, DECISIONS 33): `cipher preview <folder> "<task>"`, `src/orchestration/coding_preview.cpp`; diff only, never commits or pushes; tested with a scripted agent, no live agent run (needs owner approval).
 - Repo: `StevefromSpace/CIPHER`, default branch `main`.
 - Current `main` SHA: `8fdba46` (merge of PR #177), CI 5/5 green, 2026-12-12. #176 refuses over-cap CLI prompts
   before charging and logs usage-write failures (audit L2/L4); #177 refuses NTFS alias paths (audit P12).

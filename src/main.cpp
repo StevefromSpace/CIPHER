@@ -10,6 +10,7 @@
 #endif
 #include "cipher/memory_commands.hpp"
 #include "cipher/model_tool_loop.hpp"
+#include "cipher/orchestration/coding_preview.hpp"
 #include "cipher/orchestration/executable_resolver.hpp"
 #include "cipher/orchestration/gh_process_runner.hpp"
 #include "cipher/orchestration/implementation_rig.hpp"
@@ -331,6 +332,33 @@ int run_repl(const cipher::Config& cfg, cipher::Logger& log, cipher::MemoryComma
 
 } // namespace
 
+// `cipher preview <folder> "<task>"`: DECISIONS 33. Shows a diff from a throwaway worktree; never commits or pushes.
+int run_preview(const cipher::Config& cfg, int argc, char** argv, cipher::IAssistantBackend* local) {
+    if (argc != 4) {
+        std::cerr << "usage: cipher preview <folder> \"<task>\"\n";
+        return 2;
+    }
+    try {
+        namespace orch = cipher::orchestration;
+        orch::SystemProcessRunner runner(1 << 20);
+        orch::PreviewSettings settings;
+        settings.git_executable = orch::resolve_executable_on_path("git");
+        settings.repository = argv[2];
+        settings.worktree_root = std::filesystem::temp_directory_path() / "cipher-preview";
+        settings.task = argv[3];
+        if (cfg.orchestration_agent == "local") settings.write_policy = orch::WritePolicy::DocsOnly;  // same as jobs
+        std::string model = cfg.orchestration_model;
+        if (cfg.orchestration_agent == "codex" && model == "haiku") model.clear();
+        const auto agent = orch::make_preview_agent(cfg.orchestration_agent, model, cfg.orchestration_budget, runner, local);
+        const orch::PreviewResult result = orch::run_coding_preview(settings, runner, *agent);
+        std::cout << orch::format_preview(result) << '\n';
+        return result.ok ? 0 : 1;
+    } catch (const std::exception& error) {
+        std::cerr << "CIPHER: preview failed: " << error.what() << '\n';
+        return 1;
+    }
+}
+
 int main(int argc, char** argv) {
     // -----------------------------------------------------------------------
     // 1. Load configuration.
@@ -388,7 +416,10 @@ int main(int argc, char** argv) {
                                {cfg.log_file, CONFIG_FILE}, memory_policy);
 
     std::unique_ptr<cipher::IAssistantBackend> backend;
-    if (!make_local_backend(cfg, log, backend)) return 1;
+    const bool preview = argc > 1 && std::string(argv[1]) == "preview";
+    // the preview only needs the local model when it is the chosen agent (claude/codex skip the model load)
+    if ((!preview || cfg.orchestration_agent == "local") && !make_local_backend(cfg, log, backend)) return 1;
+    if (preview) return run_preview(cfg, argc, argv, backend.get());
     const std::unique_ptr<cipher::ModelToolLoop> tool_loop = make_tool_loop(cfg, backend.get(), tools);
     cipher::AskCommands ask(backend.get(), 120.0, tool_loop.get(), &memory);
 

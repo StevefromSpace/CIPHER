@@ -164,6 +164,7 @@ add_library(cipher_orchestration
     src/orchestration/job_lock.cpp
     src/orchestration/worktree_tools.cpp
     src/orchestration/implementation_executor.cpp
+    src/orchestration/coding_preview.cpp
     src/orchestration/local_tool_agent.cpp
     src/orchestration/readonly_executor.cpp
     src/orchestration/implementation_rig.cpp
@@ -441,6 +442,9 @@ if(BUILD_TESTING)
     add_executable(cipher_orchestration_implementation_tests tests/test_orchestration_implementation.cpp)
     target_link_libraries(cipher_orchestration_implementation_tests PRIVATE cipher_orchestration)
     add_test(NAME cipher_orchestration_implementation_tests COMMAND cipher_orchestration_implementation_tests)
+    add_executable(cipher_coding_preview_tests tests/test_coding_preview.cpp)
+    target_link_libraries(cipher_coding_preview_tests PRIVATE cipher_orchestration)
+    add_test(NAME cipher_coding_preview_tests COMMAND cipher_coding_preview_tests)
     add_executable(cipher_orchestration_local_agent_tests tests/test_orchestration_local_agent.cpp)
     target_link_libraries(cipher_orchestration_local_agent_tests PRIVATE cipher_orchestration)
     add_test(NAME cipher_orchestration_local_agent_tests COMMAND cipher_orchestration_local_agent_tests)

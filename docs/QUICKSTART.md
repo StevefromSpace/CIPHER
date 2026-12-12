@@ -51,6 +51,10 @@ Handled locally, no model call, `cipher_abilities=on`:
 
 Anything else goes to the model. Commands match fixed starting phrases, so rephrase if it falls through to the model. It cannot run commands, write files, browse, or control the computer. These are not built and need an owner permission design.
 
+## Coding preview (CLI only)
+
+`cipher preview <folder> "<task>"` lets the `orchestration_agent` (claude, codex or local) propose edits in a throwaway `git worktree`, prints the diff (64 KiB cap) and a summary, then deletes the worktree and its `cipher-preview-*` branch. It never commits, never pushes, and never touches your checkout; secret and protected-path guards apply. `<folder>` must be inside a git repo with at least one commit. `claude` and `codex` calls cost money and need owner approval; `local` is free (docs and `*.md` edits only). Not verified against a live agent.
+
 ## Cost and limits
 
 - Lean CLI flags are always passed. Measured: default call 86K tokens, $0.69; lean call on haiku 7.7K tokens, $0.0015.

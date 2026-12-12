@@ -235,7 +235,7 @@ Each item is opt-in, tested with fakes, and listed in `docs/QUICKSTART.md` when 
 | 2 | Open apps, sites and files from an owner-edited list | building; the spoken name only selects an entry |
 | 3 | System status (memory, battery, disk) | building; read-only, answered locally |
 | 4 | Web search and summary | planned; off by default, self-hosted search on loopback, local summary |
-| 5 | Interactive coding ("fix the bug in this folder") | preview only: proposes a diff in a throwaway worktree, never pushes; live runs need owner approval |
+| 5 | Interactive coding ("fix the bug in this folder") | preview built: `cipher preview <folder> "<task>"` proposes a diff in a throwaway worktree, never commits or pushes; live claude/codex runs need owner approval, `local` is free |
 | 6 | Calendar and email | planned: read-only `.ics` calendar first; email read and draft only, never send; provider is an owner choice |
 | 7 | Controlling the PC (typing, clicking, shell) | later; needs an owner permission design |
 | 8 | Wake word instead of push-to-talk | planned; optional local engine, push-to-talk stays the default |
