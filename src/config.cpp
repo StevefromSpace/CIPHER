@@ -293,9 +293,6 @@ void check_combinations(ConfigResult& result) {
         if (result.config.frontier_transport == "http" && (result.config.frontier_port == 0 || result.config.frontier_model.empty())) {
             result.errors.push_back({0, "router = on needs frontier_port and frontier_model."});
         }
-        if (result.config.ollama_port == 0 && result.config.llama.model_path.empty() && result.config.openclaw_path.empty()) {
-            result.errors.push_back({0, "router = on needs a local backend (ollama_port, llama_model_path or openclaw_path) to fall back to."});
-        }
     }
 
     // Checked on the final values, so key order does not matter; the backend relies on this too.

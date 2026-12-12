@@ -160,8 +160,8 @@ void test_validate_and_config() {
     check(defaulted.ok() && defaulted.config.frontier_transport == "http", "config: transport defaults to http");
     check(!cipher::ConfigParser::load_from_string(local + "router = on\n").ok(), "config: http still needs port and model");
     check(!cipher::ConfigParser::load_from_string(local + "frontier_transport = smoke\n").ok(), "config: unknown transport rejected");
-    check(!cipher::ConfigParser::load_from_string("router = on\nfrontier_transport = claude_cli\n").ok(),
-          "config: claude_cli with router needs a local backend");
+    check(cipher::ConfigParser::load_from_string("router = on\nfrontier_transport = claude_cli\n").ok(),
+          "config: claude_cli with router may run frontier-only");
 }
 
 } // namespace

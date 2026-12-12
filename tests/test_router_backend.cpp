@@ -153,6 +153,15 @@ void test_frontier_answers_when_local_is_down() {
     check(!off.is_available(), "router: unavailable when local is down and router is off");
 }
 
+// No local model configured at all (frontier-only CIPHER): the frontier answers, local_only is refused.
+void test_frontier_only_without_local_backend() {
+    FakeFrontier fake;
+    cipher::FrontierBackend frontier(good_config(), fake.transport());
+    cipher::RouterBackend router(nullptr, &frontier, true);
+    check(router.execute_request(request_for("hello")).text == "frontier answer", "router: frontier-only answers");
+    check(!router.execute_request(request_for("hello", true)).is_ok() && fake.calls == 1, "router: frontier-only refuses local_only");
+}
+
 void test_router_off_never_calls_frontier() {
     ScriptedLocal local;
     FakeFrontier fake;
@@ -341,8 +350,8 @@ void test_config_keys() {
           "config: router on without port rejected");
     check(!cipher::ConfigParser::load_from_string(local + "router = on\nfrontier_port = 18080\n").ok(),
           "config: router on without model rejected");
-    check(!cipher::ConfigParser::load_from_string("router = on\nfrontier_port = 18080\nfrontier_model = m\n").ok(),
-          "config: router on without a local backend rejected");
+    check(cipher::ConfigParser::load_from_string("router = on\nfrontier_port = 18080\nfrontier_model = m\n").ok(),
+          "config: router on without a local backend runs frontier-only");
     check(!cipher::ConfigParser::load_from_string("router = maybe\n").ok(), "config: bad router value rejected");
     check(!cipher::ConfigParser::load_from_string(full + "frontier_port = 70000\n").ok(), "config: bad port rejected");
     check(!cipher::ConfigParser::load_from_string(full + "frontier_key_env = sk-abc.def\n").ok(),
@@ -439,6 +448,7 @@ int main() {
     test_router_sends_hard_prompt_to_frontier();
     test_router_keeps_simple_and_local_only_local();
     test_frontier_answers_when_local_is_down();
+    test_frontier_only_without_local_backend();
     test_router_off_never_calls_frontier();
     test_router_capability_blocks_local_only_submit();
     test_fallback_to_local();

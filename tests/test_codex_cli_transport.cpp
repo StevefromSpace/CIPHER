@@ -85,6 +85,7 @@ void test_argv_is_readonly_and_toolless() {
     const auto& a = runner.argv_seen;
     check(a.size() > 6 && a[0] == "C:/bin/codex.exe" && a[1] == "exec" && has(a, "--json"), "codex: exec with --json");
     check(after(a, "--sandbox") == "read-only", "codex: read-only sandbox");
+    check(after(a, "-c") == "approval_policy=\"never\"", "codex: never asks for approval (exec cannot answer)");
     check(after(a, "-C") == "C:/neutral", "codex: runs in the neutral directory");
     check(has(a, "--ephemeral") && has(a, "--ignore-user-config") && has(a, "--ignore-rules") &&
               has(a, "--skip-git-repo-check"),
@@ -179,8 +180,8 @@ void test_config() {
     const std::string local = "ollama_port = 11434\n";
     const auto good = cipher::ConfigParser::load_from_string(local + "router = on\nfrontier_transport = codex_cli\n");
     check(good.ok() && good.config.frontier_transport == "codex_cli", "config: codex_cli needs no port or model");
-    check(!cipher::ConfigParser::load_from_string("router = on\nfrontier_transport = codex_cli\n").ok(),
-          "config: codex_cli with router needs a local backend");
+    check(cipher::ConfigParser::load_from_string("router = on\nfrontier_transport = codex_cli\n").ok(),
+          "config: codex_cli with router may run frontier-only");
 }
 
 } // namespace
