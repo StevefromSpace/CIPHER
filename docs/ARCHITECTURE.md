@@ -94,7 +94,6 @@ owner-typed ask  (+ ask --memory <id>, after memory_deny check)
        v
 AssistantManager::submit   -- validation, prompt budget, local_only => VerifiedLocal only
        |
-       +-- OllamaBackend    (cipher_ollama)  ollama_port      -> 127.0.0.1 HTTP server
        +-- LlamaCppBackend  (cipher_llama)   llama_model_path -> GGUF file, in this process
 ```
 
@@ -104,12 +103,12 @@ AssistantManager::submit   -- validation, prompt budget, local_only => VerifiedL
 - llama.cpp provides inference only. It sees just the prompt CIPHER passes it;
   it has no access to memory, tools, permissions or config. Its answers are
   returned as text. Since v1.0.0, `ModelToolLoop` (CIPHER-side) parses those
-  texts for `TOOL_CALL:` lines through the same protocol as Ollama. The backend
+  texts for `TOOL_CALL:` lines in the ADR 24 format. The backend
   itself never calls a tool. (Before v1.0.0, in v0.6, model tool calls were
   Ollama-only.)
 - The model loads once at startup. A missing or invalid model stops startup
-  with a clear error; there is no fallback to another backend. Setting both
-  `ollama_port` and `llama_model_path` is a configuration error.
+  with a clear error; there is no fallback to another backend. A leftover `ollama_port` key
+  stops startup and points to `llama_model_path`.
 - Generation settings come from `cipher.conf` (`llama_context_tokens`,
   `llama_max_output_tokens`, `llama_temperature`; defaults 4096 / 512 / 0.8),
   parsed into `Config::llama` and passed unchanged to `LlamaCppBackend`.
@@ -189,10 +188,8 @@ etc.), guaranteeing that the startup banner, command outputs, and logs remain sy
 
 The C++ executable remains a single-process command-line program with
 configuration, diagnostic logging, and a standalone local persistent-memory
-library. It has no model runtime enabled by default. An optional Ollama loopback
-backend, or an optional in-process llama.cpp backend (`-DCIPHER_WITH_LLAMA=ON`),
-is reachable only through the owner-typed `ask` command when `ollama_port` or
-`llama_model_path` is set. It has no authentication system, sandbox, or system-control tools. The provider
+library. It has no model runtime enabled by default. An optional in-process llama.cpp backend (`-DCIPHER_WITH_LLAMA=ON`)
+is reachable only through the owner-typed `ask` command when `llama_model_path` is set. It has no authentication system, sandbox, or system-control tools. The provider
 adapters do not change that: their live routes remain disabled or fail closed unless
 their explicit gates and evidence requirements are met.
 

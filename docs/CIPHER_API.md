@@ -108,8 +108,8 @@ Read from `cipher.conf` (parsed in `src/config.cpp`). Defaults are in code.
 
 | Key | Default | Built? | Meaning |
 |-----|---------|--------|---------|
-| `ollama_model` | `qwen2.5:3b` | **[built]** | Model used by the Ollama backend. |
-| `ollama_port` | (unset) | **[built]** | Local Ollama port. Only one backend key may be set. |
+| `ollama_model` | (none) | **[removed]** | Old key; setting it stops startup. Use `llama_model_path`. |
+| `ollama_port` | (none) | **[removed]** | Old key; setting it stops startup. Use `llama_model_path`. |
 | `max_prompt_bytes` | 32768 | **[built]**, fixed in `ContextBudget` | Largest accepted `text`. |
 | `max_context_bytes` | 131072 | **[built]**, fixed in `ContextBudget` | Bound on history plus prompt. |
 | `serve_profile` | `tutor` | **[built]** | Persona: `tutor` or `assistant` (general voice assistant: no topic/level wording; an empty sanitized reply returns status `ok` with "Sorry, I didn't catch an answer for that." instead of `backend_unavailable`). |

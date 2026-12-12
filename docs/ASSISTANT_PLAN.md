@@ -30,7 +30,7 @@ Each phase is its own issue, test first, scripted backends, no live call in CI.
 | Voice front-end, STT | `integrations/voice` (Whisper STT exists) |
 | Calling Claude as a process | orchestration claude executor: `src/orchestration/claude_executor.cpp`, `src/orchestration/process_runner.cpp` |
 | Assistant backend seam | `IAssistantBackend`; `src/openclaw_backend.cpp` is the closest example of a swappable backend |
-| Loopback HTTP client | `loopback_http_request` and the Ollama adapter (see `docs/CLOUD_FALLBACK.md` section 4) |
+| Loopback HTTP client | `loopback_http_request` (see `docs/CLOUD_FALLBACK.md` section 4) |
 | Durable notes and context | memory store (`cipher_memory`), kept separate from what leaves the machine |
 
 ## 4. Router rule sketch

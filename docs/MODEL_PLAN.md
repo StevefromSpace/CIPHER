@@ -6,7 +6,7 @@ Status: proposal, 2026-12-03. Nothing here is built or measured yet. Facts marke
 
 ## 1. Goal and what "efficient" means
 
-CIPHER-1 is a small fine-tuned model that runs through CIPHER's existing backends (`LlamaCppBackend`, ADR 21, or Ollama), CPU only, no cloud at runtime. It must be good at four jobs: tutor replies, `TOOL_CALL:` lines (ADR 24 format), answers about one owner-shared memory entry (ADR 20), and short voice answers.
+CIPHER-1 is a small fine-tuned model that runs through CIPHER's existing backends (`LlamaCppBackend`, ADR 21), CPU only, no cloud at runtime. It must be good at four jobs: tutor replies, `TOOL_CALL:` lines (ADR 24 format), answers about one owner-shared memory entry (ADR 20), and short voice answers.
 
 "Most efficient" is made testable as one number: **eval score per second and per GB on the owner's laptop**. A claim of a "world record" cannot be tested without an agreed public benchmark and a rival to beat, so it is not a project target. If the owner later wants a public claim, the honest form is "CIPHER-1 scores X% on the published CIPHER-Eval at Y tokens/s on a 7 GB-RAM Ryzen 5 laptop", with the eval and weights released.
 
@@ -38,13 +38,13 @@ Real, proven ways to do more with less, in order of payoff for this laptop:
 | Model | Size | License | Notes |
 |---|---|---|---|
 | Qwen3.5-2B / 4B | 2B / 4B | Apache 2.0 [verify] | Released 2026-03-02. Hybrid Gated DeltaNet + attention (arch `qwen35`). Reported BFCL-V4: 2B 43.6, 4B 50.3 [verify]. **Needs a recent llama.cpp; CIPHER pins v0.7.0, so support is unverified.** |
-| Qwen3-4B-Instruct-2507 | 4B | Apache 2.0 [verify] | Mature llama.cpp/Ollama support, Q4 ~2.5 GB. Above the 3B target. Listed as superseded by a benchmark site. |
+| Qwen3-4B-Instruct-2507 | 4B | Apache 2.0 [verify] | Mature llama.cpp support, Q4 ~2.5 GB. Above the 3B target. Listed as superseded by a benchmark site. |
 | Gemma 4 E2B / E4B | ~2B / ~4B | Apache 2.0 [verify] | Released 2026-04-02. Gemma 3 is under the custom Gemma Terms of Use (flow-down restrictions); Gemma 4 is not. Runtime support in pinned llama.cpp unverified. |
 | Gemma 3 4B | 4B | Gemma Terms of Use | Custom terms: use restrictions must be passed on to anyone who gets a derivative. Avoid unless it wins clearly. |
 | Phi-4-mini-instruct | 3.8B | MIT [verify] | Native function-calling format; low runtime risk. |
 | Llama 3.2 3B | 3B | Llama 3.2 Community License | Gated download, attribution/naming conditions, 700M-MAU clause. Fine for personal use, worst fit for later release. |
 
-**Recommendation (to be confirmed by the baseline, not by me):** shortlist **Qwen3.5-2B** (meets the 3B cap, fastest) and **Qwen3-4B-Instruct-2507** (safest runtime, higher ceiling) as fine-tune bases, and keep Phi-4-mini and Gemma 4 E2B as baseline comparators. Choose the base by measured score per second on CIPHER-Eval, not by public leaderboards. First task: load each candidate's Q4 GGUF in the pinned llama.cpp; any model it cannot load is either run via Ollama or waits for an llama.cpp bump (a separate owner-approved change to CMake, not part of this plan).
+**Recommendation (to be confirmed by the baseline, not by me):** shortlist **Qwen3.5-2B** (meets the 3B cap, fastest) and **Qwen3-4B-Instruct-2507** (safest runtime, higher ceiling) as fine-tune bases, and keep Phi-4-mini and Gemma 4 E2B as baseline comparators. Choose the base by measured score per second on CIPHER-Eval, not by public leaderboards. First task: load each candidate's Q4 GGUF in the pinned llama.cpp; any model it cannot load waits for a llama.cpp bump (a separate owner-approved change to CMake, not part of this plan).
 
 Existing evidence: ADR 25 recorded `qwen2.5:3b` failing the local executor 3 of 3 times (non-JSON replies). A model that has never seen the `TOOL_CALL:` format will likely fail it too, which is why tool calling is a fine-tune target.
 
@@ -105,7 +105,7 @@ Everything above is $0: local CPU, free Kaggle/Colab, open models. **Ask the own
 ## 9. Open questions for the owner
 
 1. Latency target: is "first token <= 3 s, 40-token answer <= 6 s" right, or do you want the whole reply in 3 s?
-2. Is an Ollama-only path acceptable for a base model that the pinned llama.cpp cannot load, or must it work in-process?
+2. Resolved 2026-12-12: Ollama is removed, so a base model must load in the pinned in-process llama.cpp.
 3. May the eval and (later) the weights be published, to support an efficiency claim?
 4. Is the 4B size acceptable if it clearly beats 2B, given 7.4 GB RAM?
 
@@ -114,7 +114,7 @@ Everything above is $0: local CPU, free Kaggle/Colab, open models. **Ask the own
 ### 28. CIPHER-1: Fine-Tuned Small Model, Built Outside the Repo (Proposal)
 
 - **Status:** Proposed (2026-12-03). Needs owner approval.
-- **Decision:** CIPHER-1 is a small (~50-150M parameter) decoder-only model trained from scratch by the owner: own PyTorch code, own tokenizer, own CIPHER-job data, free-tier GPUs for pretraining. It uses the Llama architecture layout so it converts to GGUF and runs through the existing `LlamaCppBackend` or Ollama with no CIPHER change. A fine-tuned open model (<= 4B, LoRA/QLoRA) is built only as the comparison baseline and fallback. Training, data and eval code live in a separate repo (`cipher-1-training`); the CIPHER repo gets no new dependency and no model file. CIPHER-1 is adopted per job only if it meets the success bar in `docs/MODEL_PLAN.md` section 8 on the held-out CIPHER-Eval on the owner's laptop.
+- **Decision:** CIPHER-1 is a small (~50-150M parameter) decoder-only model trained from scratch by the owner: own PyTorch code, own tokenizer, own CIPHER-job data, free-tier GPUs for pretraining. It uses the Llama architecture layout so it converts to GGUF and runs through the existing `LlamaCppBackend` with no CIPHER change. A fine-tuned open model (<= 4B, LoRA/QLoRA) is built only as the comparison baseline and fallback. Training, data and eval code live in a separate repo (`cipher-1-training`); the CIPHER repo gets no new dependency and no model file. CIPHER-1 is adopted per job only if it meets the success bar in `docs/MODEL_PLAN.md` section 8 on the held-out CIPHER-Eval on the owner's laptop.
 - **Constraints:** no cloud at runtime; no paid or live API call and no upload of owner data without explicit approval; training data comes from templates, owner-written examples and open-weight teachers whose licenses allow it, never from closed-provider outputs whose terms forbid training; the eval set is never trained on.
 - **Reconciles with:** decisions 1, 3 and 5 (local, owned weights, modest hardware), decision 2 and 27 (C++ core, no rewrite; Python only in the separate training repo), decision 9 (every phase has an owner review gate).
 - **Rejected:** expecting a from-scratch model to beat Qwen/Gemma at general tasks (not feasible on this hardware; the claim is narrow jobs plus speed); a custom architecture that llama.cpp cannot load; a Rust rewrite or Rust training stack (no speed gain, decision 27); MoE or a custom router network as the first design (RAM-bound, higher risk); claiming a record without a public benchmark.

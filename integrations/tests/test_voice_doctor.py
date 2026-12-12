@@ -1,6 +1,5 @@
 """Unit tests for the voice setup doctor parsing, with all probes mocked."""
 
-import io
 import os
 import subprocess
 import tempfile
@@ -8,52 +7,6 @@ import unittest
 from unittest import mock
 
 from integrations.voice import doctor
-
-
-class TestParseOllamaTags(unittest.TestCase):
-    def test_returns_sorted_model_names(self):
-        payload = '{"models": [{"name": "qwen2.5:3b"}, {"name": "gemma4:e2b"}]}'
-        self.assertEqual(doctor.parse_ollama_tags(payload), ["gemma4:e2b", "qwen2.5:3b"])
-
-    def test_skips_entries_without_name(self):
-        payload = '{"models": [{"size": 1}, {"name": "a:1"}, "bad"]}'
-        self.assertEqual(doctor.parse_ollama_tags(payload), ["a:1"])
-
-    def test_rejects_invalid_json(self):
-        with self.assertRaises(ValueError):
-            doctor.parse_ollama_tags("not json")
-
-    def test_rejects_missing_models_list(self):
-        with self.assertRaises(ValueError):
-            doctor.parse_ollama_tags('{"other": []}')
-
-
-class TestCheckOllama(unittest.TestCase):
-    def _opener(self, body=None, error=None):
-        def opener(url, timeout):
-            self.assertEqual(url, "http://127.0.0.1:11434/api/tags")
-            if error is not None:
-                raise OSError(error)
-            return io.BytesIO(body.encode("utf-8"))
-
-        return opener
-
-    def test_reports_pass_with_models(self):
-        ok, lines = doctor.check_ollama(self._opener('{"models": [{"name": "qwen2.5:3b"}]}'))
-        self.assertTrue(ok)
-        self.assertIn("PASS", lines[0])
-        self.assertIn("qwen2.5:3b", lines[0])
-
-    def test_reports_missing_when_unreachable(self):
-        ok, lines = doctor.check_ollama(self._opener(error="connection refused"))
-        self.assertFalse(ok)
-        self.assertTrue(lines[0].startswith("MISSING"))
-        self.assertIn("ollama serve", lines[0])
-
-    def test_reports_missing_when_no_models(self):
-        ok, lines = doctor.check_ollama(self._opener('{"models": []}'))
-        self.assertFalse(ok)
-        self.assertIn("ollama pull", lines[0])
 
 
 class TestCheckOptionalPackages(unittest.TestCase):
@@ -110,23 +63,16 @@ class TestReadCipherConf(unittest.TestCase):
 
 
 class TestCheckLocalModel(unittest.TestCase):
-    def test_ollama_port_checks_that_port(self):
-        seen = []
-
-        def opener(url, timeout):
-            seen.append(url)
-            return io.BytesIO(b'{"models": [{"name": "qwen2.5:3b"}]}')
-
-        ok, lines = doctor.check_local_model({"ollama_port": "11500"}, opener)
-        self.assertTrue(ok)
-        self.assertEqual(seen, ["http://127.0.0.1:11500/api/tags"])
-
-    def test_ollama_port_takes_precedence_over_llama_model(self):
-        with mock.patch.object(doctor, "check_ollama", return_value=(False, ["MISSING x"])) as ollama:
-            ok, lines = doctor.check_local_model({"ollama_port": "11500", "llama_model_path": "m.gguf"})
-        ollama.assert_called_once()
-        self.assertEqual(ollama.call_args.kwargs["port"], "11500")
+    def test_ollama_port_fails_with_migration_message(self):
+        ok, lines = doctor.check_local_model({"ollama_port": "11434"})
         self.assertFalse(ok)
+        self.assertEqual(lines, [doctor.OLLAMA_REMOVED_LINE])
+        self.assertIn("ollama_port is no longer supported; use llama_model_path", lines[0])
+
+    def test_ollama_port_fails_even_with_llama_model(self):
+        ok, lines = doctor.check_local_model({"ollama_port": "11434", "llama_model_path": "m.gguf"})
+        self.assertFalse(ok)
+        self.assertEqual(lines, [doctor.OLLAMA_REMOVED_LINE])
 
     def test_llama_model_passes_for_existing_gguf_file(self):
         with tempfile.TemporaryDirectory() as folder:
