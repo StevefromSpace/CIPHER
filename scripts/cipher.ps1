@@ -27,17 +27,19 @@ if ($Frontier -eq 'auto') { $Frontier = if ($hasClaude) { 'claude' } else { 'cod
 New-Item -ItemType Directory -Force -Path $cipherHome, (Join-Path $cipherHome 'notes'), (Join-Path $cipherHome 'files') | Out-Null
 $conf = Join-Path $cipherHome 'cipher.conf'
 if (-not (Test-Path $conf)) {
-    # Frontier-only preset: Ollama is not required (the router falls back to the frontier when it is down).
+    # Local model: the first .gguf in <home>\models runs in-process (needs a -Llama build). No model = frontier-only.
+    $gguf = Get-ChildItem -Path (Join-Path $cipherHome 'models') -Filter *.gguf -ErrorAction SilentlyContinue | Select-Object -First 1
+    $local = if ($gguf) { @("llama_model_path=$($gguf.FullName -replace '\\', '/')") } else { @() }
     $notes = (Join-Path $cipherHome 'notes') -replace '\\', '/'
     $files = (Join-Path $cipherHome 'files') -replace '\\', '/'
     $mem = (Join-Path $cipherHome 'memory.txt') -replace '\\', '/'
     $usage = (Join-Path $cipherHome 'frontier_usage.txt') -replace '\\', '/'
     @(
-        'ollama_port=11434', 'ollama_model=qwen2.5:3b', 'serve_profile=assistant', 'router=on',
+        'serve_profile=assistant', 'router=on',
         "notes_dir=$notes",
         'cipher_abilities=on', "memory_file=$mem", 'memory_deny=share *', "cipher_files_dir=$files",
         "frontier_usage_file=$usage"
-    ) + $(if ($Frontier -eq 'codex') { @('frontier_transport=codex_cli') } else { @('frontier_transport=claude_cli', 'frontier_model=haiku') }) |
+    ) + $local + $(if ($Frontier -eq 'codex') { @('frontier_transport=codex_cli') } else { @('frontier_transport=claude_cli', 'frontier_model=haiku') }) |
         Set-Content -Path $conf -Encoding ascii
     Write-Host "[cipher] created $conf"
 }

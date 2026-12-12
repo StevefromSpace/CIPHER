@@ -48,13 +48,15 @@ AssistantCapabilities RouterBackend::capabilities() const {
 }
 
 AssistantResponse RouterBackend::execute_request(const AssistantRequest& request) {
+    const bool remote_ok = enabled_ && frontier_ != nullptr && !request.local_only;
     if (local_ == nullptr) {
+        // Frontier-only CIPHER (no local model configured): the frontier answers, its caps still apply.
+        if (remote_ok) return frontier_->execute_request(request);
         AssistantResponse resp;
         resp.status = AssistantStatus::Unavailable;
         resp.error = "Router has no local backend.";
         return resp;
     }
-    const bool remote_ok = enabled_ && frontier_ != nullptr && !request.local_only;
     // When the local model is not running, every non-local_only request may use the frontier, not only hard ones.
     const bool try_frontier = remote_ok && (choose_route(request.prompt) == RouteChoice::Frontier || !local_->is_available());
     if (try_frontier && frontier_->is_available()) {
