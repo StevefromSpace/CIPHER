@@ -47,6 +47,13 @@ class TestGitManager(unittest.TestCase):
         with self.assertRaises(GitSafetyViolation):
             self.git_mgr.validate_safety(self.temp_dir, ["/etc/passwd"])
 
+    def test_validate_safety_rejects_ntfs_aliases(self):
+        for alias in ["cipher.conf.", "cipher.conf ", ".git./config", ".github. /workflows/ci.yml",
+                      "GITHUB~1/workflows/ci.yml", "cipher.conf::$DATA", "docs/notes.md:hidden"]:
+            with self.subTest(alias=alias), self.assertRaises(GitSafetyViolation):
+                self.git_mgr.validate_safety(self.temp_dir, [alias])
+        self.git_mgr.validate_safety(self.temp_dir, ["docs/v1.0.md", "src/a.b.cpp"])
+
     def test_remove_worktree_rejects_bad_names(self):
         with self.assertRaises(GitSafetyViolation):
             self.git_mgr.remove_worktree(self.temp_dir / "notajob")
