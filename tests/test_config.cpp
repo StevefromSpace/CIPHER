@@ -386,6 +386,12 @@ static void test_ability_keys() {
     check(!cipher::ConfigParser::defaults().cipher_abilities, "cipher_abilities default: off", "expected off");
     const cipher::ConfigResult on = cipher::ConfigParser::load_from_string("cipher_abilities = on\ncipher_files_dir = C:/docs\n");
     check(on.ok() && on.config.cipher_abilities && on.config.cipher_files_dir == "C:/docs", "cipher keys stored", "not stored");
+    const std::string abs_path = (std::filesystem::temp_directory_path() / "reminders.txt").generic_string();
+    check(cipher::ConfigParser::load_from_string("cipher_reminders_file = " + abs_path + "\n").config.cipher_reminders_file == abs_path,
+          "cipher_reminders_file accepts an absolute path", "not stored");
+    check(!cipher::ConfigParser::load_from_string("cipher_apps_file = apps.txt\n").ok(), "cipher_apps_file rejects a relative path", "accepted");
+    check(!cipher::ConfigParser::load_from_string("cipher_reminders_file = reminders.txt\n").ok(),
+          "cipher_reminders_file rejects a relative path", "accepted");
     check(!cipher::ConfigParser::load_from_string("cipher_abilities = yes\n").ok(), "cipher_abilities rejects yes", "accepted");
 }
 

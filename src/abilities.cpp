@@ -1,4 +1,6 @@
 #include "cipher/abilities.hpp"
+#include "cipher/reminders.hpp"
+#include "cipher/system_status.hpp"
 #include "cipher/text_util.hpp"
 
 #include "cipher/filesystem_tools.hpp"
@@ -196,7 +198,8 @@ bool file_intent(const AbilityContext& ctx, const std::string& text, std::string
 bool handle_ability(const AbilityContext& ctx, const std::string& utterance, std::string& reply) {
     if (utterance.size() > kMaxIntentBytes) return false;
     const std::string text = trim(utterance, " \t\r\n");
-    return clock_intent(text, reply) || memory_intent(ctx.memory, text, reply) || notes_intent(ctx, text, reply) ||
+    return clock_intent(text, reply) || system_status_intent(to_lower(text), reply) ||
+           reminders_intent(ctx.reminders_file, ctx.now ? ctx.now() : std::time(nullptr), text, reply) || apps_intent(ctx.apps_file, ctx.launcher, text, reply) || memory_intent(ctx.memory, text, reply) || notes_intent(ctx, text, reply) ||
            file_intent(ctx, text, reply);
 }
 

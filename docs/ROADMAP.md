@@ -225,6 +225,22 @@ Handover: `docs/HANDOFF.md`.
 
 Owner decision 2026-12-08 (DECISIONS 28): an optional router may use Claude or an OpenAI-compatible model at runtime, off by default, local always the fallback. Phases in `docs/ASSISTANT_PLAN.md`. Merged: router (#136, #139), notes (#134, #138), dashboard (#135), `claude` CLI transport (#137), voice robustness and launcher `scripts/cipher.bat` (#141, #142, #144), local abilities (#143, DECISIONS 29), persistent day caps (#147, DECISIONS 30), mic device choice (#149), Codex frontier and coding agent (#153, #155, #165, both live checks passed), no Ollama required with in-process llama.cpp recommended (#167-#169, DECISIONS 31). Not built: actions beyond read-only files (needs an owner permission design). Quickstart: `docs/QUICKSTART.md`.
 
+### CIPHER assistant abilities (owner request 2026-12-12, DECISIONS 33)
+
+Each item is opt-in, tested with fakes, and listed in `docs/QUICKSTART.md` when merged.
+
+| # | Ability | Status |
+|---|---|---|
+| 1 | Timers and reminders ("remind me in 10 minutes to ...") | building; clients poll serve for due reminders, stored in a file |
+| 2 | Open apps, sites and files from an owner-edited list | building; the spoken name only selects an entry |
+| 3 | System status (memory, battery, disk) | building; read-only, answered locally |
+| 4 | Web search and summary | planned; off by default, self-hosted search on loopback, local summary |
+| 5 | Interactive coding ("fix the bug in this folder") | preview only: proposes a diff in a throwaway worktree, never pushes; live runs need owner approval |
+| 6 | Calendar and email | planned: read-only `.ics` calendar first; email read and draft only, never send; provider is an owner choice |
+| 7 | Controlling the PC (typing, clicking, shell) | later; needs an owner permission design |
+| 8 | Wake word instead of push-to-talk | planned; optional local engine, push-to-talk stays the default |
+| 9 | Smart home control | later; only if devices exist (for example Home Assistant) |
+
 ### Later: voice, interfaces, planning, learning, and self-improvement
 
 Each capability should be introduced behind tests, narrow permissions, observable behavior, and recovery paths. Model training and self-upgrading are advanced milestones, not prerequisites for a useful first version.

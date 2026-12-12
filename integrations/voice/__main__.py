@@ -13,6 +13,7 @@ from .text_adapters import AlwaysTrigger, EchoTts, PrintTts, TextMic, TextStt, T
 
 DEFAULT_STT_MODEL = "small.en"  # tiny/base mishear short commands
 MIN_UTTERANCE_FRAMES = 6  # ~190 ms of speech; shorter blips are clicks/breaths, not commands
+REMINDER_POLL_S = 15.0   # idle poll for due reminders
 PTT_BARGE_FRAMES = 8      # ~250 ms of sustained speech before push-to-talk interrupts a reply
 
 
@@ -162,7 +163,7 @@ def main(argv=None) -> int:
         return 2
     loop = VoiceLoop(mic, vad, stt, tts, link, trigger,
                      barge_frames=PTT_BARGE_FRAMES if args.wake else 2,
-                     min_utterance_frames=MIN_UTTERANCE_FRAMES if real else 0, say=lambda m: print(m, file=sys.stderr),
+                     min_utterance_frames=MIN_UTTERANCE_FRAMES if real else 0, reminder_poll_s=REMINDER_POLL_S, say=lambda m: print(m, file=sys.stderr),
                      on_state=lambda s: print(f"[{s.value}]", file=sys.stderr) if s is not State.IDLE else None)
     try:
         loop.run()

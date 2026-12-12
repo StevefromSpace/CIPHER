@@ -1,6 +1,8 @@
 #include "cipher/abilities.hpp"
 #include "cipher/memory_commands.hpp"
+#include "cipher/reminders.hpp"
 #include "cipher/serve_mode.hpp"
+#include "cipher/system_status.hpp"
 
 #include <nlohmann/json.hpp>
 
@@ -168,6 +170,82 @@ void test_serve_answers_intents_without_backend() {
     check(contains(out2.str(), "backend_unavailable"), "abilities stay off unless opted in");
 }
 
+void test_system_status() {
+    cipher::SystemStatus s;
+    s.memory_total_bytes = 16ull << 30;
+    s.memory_used_bytes = 8ull << 30;
+    s.battery_percent = 80;
+    s.charging = true;
+    s.disk_free_bytes = 100ull << 30;
+    check(contains(cipher::format_system_status(s, "how much memory"), "8.0 of 16.0 gigabytes used, 50 percent"),
+          "status formats memory");
+    check(contains(cipher::format_system_status(s, "battery"), "80 percent, charging"), "status formats battery");
+    check(contains(cipher::format_system_status(s, "disk space"), "100.0 gigabytes free"), "status formats disk");
+    s.battery_percent = -1;
+    const std::string all = cipher::format_system_status(s, "system status");
+    check(contains(all, "Battery is not available") && contains(all, "Memory:") && contains(all, "Disk:"),
+          "status without battery");
+    cipher::AbilityContext ctx;
+    bool handled = false;
+    ask(ctx, "System status", &handled);
+    check(handled, "system status is a local intent");
+    ask(ctx, "explain what a lithium battery is made of and how the chemistry works in detail", &handled);
+    check(!handled, "long battery question goes to the model");
+}
+
+void test_reminders() {
+    const fs::path dir = fresh_dir("reminders");
+    const std::string file = (dir / "reminders.txt").string();
+    std::time_t clock = 1000000;
+    cipher::AbilityContext ctx;
+    ctx.reminders_file = file;
+    ctx.now = [&] { return clock; };
+    bool handled = false;
+    check(contains(ask(ctx, "Remind me in 10 minutes to call mum.", &handled), "remind you in 10 minutes to call mum") && handled,
+          "reminder added");
+    ask(ctx, "remind me in an hour to stretch", &handled);
+    check(contains(ask(ctx, "list reminders"), "2 reminders"), "reminders listed");
+    check(ask(ctx, cipher::kDueRemindersUtterance).empty(), "nothing due yet");
+    clock += 601;
+    check(ask(ctx, cipher::kDueRemindersUtterance) == "Reminder: call mum.", "due reminder handed out once");
+    check(ask(ctx, cipher::kDueRemindersUtterance).empty() && contains(ask(ctx, "list reminders"), "1 reminder."),
+          "due reminder is removed, later one kept");
+    ask(ctx, "remind me in 99999999 hours to never", &handled);
+    check(!handled, "absurd delay falls through");
+    ask(ctx, "remind me in 5 minutes to " + std::string(500, 'x'), &handled);
+    clock += 301;
+    check(ask(ctx, cipher::kDueRemindersUtterance).size() < 260, "reminder text is capped");
+    cipher::AbilityContext off;
+    check(contains(ask(off, "remind me in 5 minutes to x"), "cipher_reminders_file"), "reminders off says how to enable");
+    check(ask(off, cipher::kDueRemindersUtterance).empty(), "poll with reminders off is empty");
+}
+
+void test_apps() {
+    const fs::path dir = fresh_dir("apps");
+    const std::string file = (dir / "apps.txt").string();
+    write_file(file, "# my apps\nNotepad = C:/Windows/notepad.exe\nDocs = https://example.com/docs\n");
+    std::vector<std::string> launched;
+    cipher::AbilityContext ctx;
+    ctx.apps_file = file;
+    ctx.launcher = [&](const std::string& t) { launched.push_back(t); return t.find("fail") == std::string::npos; };
+    bool handled = false;
+    check(ask(ctx, "Open notepad.", &handled) == "Opening notepad." && handled && launched.size() == 1 &&
+              launched[0] == "C:/Windows/notepad.exe",
+          "open launches the listed target");
+    check(contains(ask(ctx, "launch DOCS"), "Opening") && launched.back() == "https://example.com/docs", "case-insensitive match");
+    const std::size_t before = launched.size();
+    check(contains(ask(ctx, "open note"), "don't have note") && contains(ask(ctx, "start c:/windows/notepad.exe"), "don't have") &&
+              launched.size() == before,
+          "no fuzzy match, no path or command from the utterance");
+    const std::string longname(200, 'z');
+    check(ask(ctx, "open " + longname).size() < 100, "echoed name is capped");
+    write_file(file, "bad = fail.exe\n");
+    check(contains(ask(ctx, "open bad"), "Couldn't open bad"), "launch failure reported");
+    cipher::AbilityContext off;
+    ask(off, "open notepad", &handled);
+    check(!handled, "apps off falls through to the model");
+}
+
 } // namespace
 
 int main() {
@@ -179,6 +257,9 @@ int main() {
     test_notes_take_and_read();
     test_read_file_is_confined_and_redacted();
     test_serve_answers_intents_without_backend();
+    test_system_status();
+    test_reminders();
+    test_apps();
     std::cout << "\n" << g_passes << " passed, " << g_failures << " failed\n";
     return g_failures == 0 ? 0 : 1;
 }

@@ -34,12 +34,14 @@ if (-not (Test-Path $conf)) {
     $files = (Join-Path $cipherHome 'files') -replace '\\', '/'
     $mem = (Join-Path $cipherHome 'memory.txt') -replace '\\', '/'
     $usage = (Join-Path $cipherHome 'frontier_usage.txt') -replace '\\', '/'
+    $reminders = (Join-Path $cipherHome 'reminders.txt') -replace '\\', '/'
+    $appsPath = Join-Path $cipherHome 'apps.txt'
     @(
         'serve_profile=assistant', 'router=on',
         "notes_dir=$notes",
         'cipher_abilities=on', "memory_file=$mem", 'memory_deny=share *', "cipher_files_dir=$files",
-        "frontier_usage_file=$usage"
-    ) + $local + $(if ($Frontier -eq 'codex') { @('frontier_transport=codex_cli') } else { @('frontier_transport=claude_cli', 'frontier_model=haiku') }) |
+        "frontier_usage_file=$usage", "cipher_reminders_file=$reminders"
+    ) + $(if (Test-Path $appsPath) { @("cipher_apps_file=" + ($appsPath -replace '\\', '/')) } else { @() }) + $local + $(if ($Frontier -eq 'codex') { @('frontier_transport=codex_cli') } else { @('frontier_transport=claude_cli', 'frontier_model=haiku') }) |
         Set-Content -Path $conf -Encoding ascii
     Write-Host "[cipher] created $conf"
 }
