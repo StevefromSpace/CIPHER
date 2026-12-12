@@ -9,6 +9,8 @@
 #include "cipher/memory_commands.hpp"
 
 #include <cstddef>
+#include <ctime>
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -19,7 +21,9 @@ struct AbilityContext {
     std::string notes_dir;            // empty = note intents off
     std::string files_dir;            // cipher_files_dir; empty = read file off
     std::string private_file;         // memory file; never readable through read file
-    std::vector<std::string> other_private_files; // cipher.conf, log, frontier usage file: same rule
+    std::vector<std::string> other_private_files; // cipher.conf, log, frontier usage file, reminders: same rule
+    std::string reminders_file;       // cipher_reminders_file; empty = reminders off
+    std::function<std::time_t()> now; // test hook; null = system clock
     std::size_t max_reply_bytes = 600;
 };
 

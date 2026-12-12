@@ -202,6 +202,7 @@ add_library(cipher_backends
     src/serve_mode.cpp
     src/abilities.cpp
     src/system_status.cpp
+    src/reminders.cpp
     src/tutor.cpp
 )
 target_include_directories(cipher_backends PUBLIC include)

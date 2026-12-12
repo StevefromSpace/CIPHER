@@ -232,6 +232,34 @@ class TestTextAdaptersAndFallback(unittest.TestCase):
         self.assertIn("text mode", err)
 
 
+class TestReminderPoll(unittest.TestCase):
+    def test_idle_poll_speaks_due_reminder(self):
+        from integrations.voice.core import DUE_REMINDERS_TEXT
+        link = FakeLink([{"id": "1", "status": "ok", "text": "Reminder: call mum."}])
+        tts = FakeTts()
+        now = [0.0]
+        loop = make_loop([b""] * 3, link, tts, reminder_poll_s=15.0, reminder_clock=lambda: now[0])
+        loop.step()
+        self.assertEqual(link.sent, [])  # not yet due to poll
+        now[0] = 16.0
+        loop.step()
+        self.assertEqual(link.sent, [DUE_REMINDERS_TEXT])
+        loop.step()
+        self.assertIs(loop.state, State.SPEAKING)
+
+    def test_empty_answer_is_silent_and_poll_off_by_default(self):
+        link = FakeLink([{"id": "1", "status": "ok", "text": ""}])
+        now = [100.0]
+        loop = make_loop([b""] * 3, link, FakeTts(), reminder_poll_s=1.0, reminder_clock=lambda: now[0])
+        now[0] = 102.0
+        loop.step()
+        loop.step()
+        self.assertIsNot(loop.state, State.SPEAKING)
+        quiet = FakeLink()
+        make_loop([b""], quiet, FakeTts()).step()
+        self.assertEqual(quiet.sent, [])
+
+
 FAKE_EXE = sys.executable  # `python --serve` fails fast -> loop must still exit cleanly
 
 

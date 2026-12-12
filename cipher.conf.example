@@ -137,6 +137,9 @@ log_level = info
 # "read file <path>" needs cipher_files_dir (read-only, 64 KiB cap, redacted).
 # cipher_abilities = on
 # cipher_files_dir = C:/Users/you/Documents/cipher-files
+# "remind me in 10 minutes to <thing>" needs cipher_reminders_file (absolute path; clients such as the voice
+# loop poll for due reminders; stored as plain text, 100 entries max).
+# cipher_reminders_file = C:/Users/you/cipher-home/reminders.txt
 
 # ---------------------------------------------------------------------------
 # llama_model_path

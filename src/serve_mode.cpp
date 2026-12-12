@@ -319,6 +319,7 @@ void handle_line(const std::string& line, ServeContext& ctx, std::ostream& out) 
         abilities.notes_dir = ctx.options.notes_dir;
         abilities.files_dir = ctx.options.files_dir;
         abilities.private_file = ctx.options.memory_file;
+        abilities.reminders_file = ctx.options.reminders_file;
         abilities.other_private_files = ctx.options.other_private_files;
         abilities.max_reply_bytes = ctx.options.max_reply_bytes;
         std::string local_reply;

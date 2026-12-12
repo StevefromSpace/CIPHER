@@ -115,6 +115,7 @@ struct Config {
     bool        serve_warmup = true;         // --serve: send one throwaway prompt at startup
     bool        cipher_abilities = false;    // --serve: local intents (time, memory, notes, read file)
     std::string cipher_files_dir;            // --serve: folder `read file` may read; empty = off
+    std::string cipher_reminders_file;       // --serve: absolute path of the reminders file; empty = reminders off
     bool        model_tool_calls = false;    // Effective with any local backend (llama_model_path or openclaw_path)
     bool        router_on = false;           // router = on; needs frontier_port, frontier_model and a local backend
     std::string frontier_transport = "http"; // http, claude_cli or codex_cli

@@ -39,6 +39,7 @@ struct ServeOptions {
     std::string notes_dir;             // notes_dir; empty = note intents off
     std::string files_dir;             // cipher_files_dir; empty = read file off
     std::string memory_file;           // never readable through read file
+    std::string reminders_file;        // cipher_reminders_file; empty = reminders off
     std::vector<std::string> other_private_files; // cipher.conf, log, frontier usage file: same rule
 };
 

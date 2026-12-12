@@ -1,5 +1,6 @@
 #include "cipher/abilities.hpp"
 #include "cipher/memory_commands.hpp"
+#include "cipher/reminders.hpp"
 #include "cipher/serve_mode.hpp"
 #include "cipher/system_status.hpp"
 
@@ -192,6 +193,33 @@ void test_system_status() {
     check(!handled, "long battery question goes to the model");
 }
 
+void test_reminders() {
+    const fs::path dir = fresh_dir("reminders");
+    const std::string file = (dir / "reminders.txt").string();
+    std::time_t clock = 1000000;
+    cipher::AbilityContext ctx;
+    ctx.reminders_file = file;
+    ctx.now = [&] { return clock; };
+    bool handled = false;
+    check(contains(ask(ctx, "Remind me in 10 minutes to call mum.", &handled), "remind you in 10 minutes to call mum") && handled,
+          "reminder added");
+    ask(ctx, "remind me in an hour to stretch", &handled);
+    check(contains(ask(ctx, "list reminders"), "2 reminders"), "reminders listed");
+    check(ask(ctx, cipher::kDueRemindersUtterance).empty(), "nothing due yet");
+    clock += 601;
+    check(ask(ctx, cipher::kDueRemindersUtterance) == "Reminder: call mum.", "due reminder handed out once");
+    check(ask(ctx, cipher::kDueRemindersUtterance).empty() && contains(ask(ctx, "list reminders"), "1 reminder."),
+          "due reminder is removed, later one kept");
+    ask(ctx, "remind me in 99999999 hours to never", &handled);
+    check(!handled, "absurd delay falls through");
+    ask(ctx, "remind me in 5 minutes to " + std::string(500, 'x'), &handled);
+    clock += 301;
+    check(ask(ctx, cipher::kDueRemindersUtterance).size() < 260, "reminder text is capped");
+    cipher::AbilityContext off;
+    check(contains(ask(off, "remind me in 5 minutes to x"), "cipher_reminders_file"), "reminders off says how to enable");
+    check(ask(off, cipher::kDueRemindersUtterance).empty(), "poll with reminders off is empty");
+}
+
 } // namespace
 
 int main() {
@@ -204,6 +232,7 @@ int main() {
     test_read_file_is_confined_and_redacted();
     test_serve_answers_intents_without_backend();
     test_system_status();
+    test_reminders();
     std::cout << "\n" << g_passes << " passed, " << g_failures << " failed\n";
     return g_failures == 0 ? 0 : 1;
 }
