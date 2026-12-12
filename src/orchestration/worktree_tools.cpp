@@ -64,7 +64,7 @@ PermissionPolicy default_worktree_policy() {
     PermissionPolicy policy;
     policy.set_default_tier(RiskTier::Ask);
     for (const char* tool : {"fs.write", "fs.edit"})
-        for (const char* protected_prefix : {".git", ".github", "tools/", "tests/", "cmakelists.txt", "docs/agent_role_contract.md"})
+        for (const char* protected_prefix : {".git", ".github", "tools/", "tests/", "cmakelists.txt", "docs/agent_role_contract.md", "integrations/"})
             policy.add_blacklist_pattern(std::string(tool) + " " + protected_prefix + "*");
     for (const char* pattern : {"fs.read*", "fs.list*", "fs.search*", "fs.write*", "fs.edit*", "process.run*",
                                 "git.status*", "git.diff*", "git.log*"})
@@ -80,7 +80,7 @@ PermissionPolicy default_docs_only_policy() {
     policy.set_default_tier(RiskTier::Ask);
     for (const char* tool : {"fs.write", "fs.edit"})
         for (const char* blocked : {".git", ".github", "tools/", "tests/", "cmakelists.txt", "docs/agent_role_contract.md",
-                                    "docs/release", "release", "license", "docs/license"})
+                                    "integrations/", "docs/release", "release", "license", "docs/license"})
             policy.add_blacklist_pattern(std::string(tool) + " " + blocked + "*");
     for (const char* pattern : {"fs.read*", "fs.list*", "fs.search*", "fs.write docs/*", "fs.edit docs/*", "process.run*",
                                 "git.status*", "git.diff*", "git.log*"})
