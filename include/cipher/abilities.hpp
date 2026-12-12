@@ -3,7 +3,7 @@
 
 // Serve-mode local abilities (cipher_abilities = on), answered without a model call.
 // Writes go only to the existing memory store and notes folder, through their own checks.
-// read file is read-only, inside cipher_files_dir, size-capped and redacted. No shell, no network.
+// read file is read-only, inside cipher_files_dir, size-capped and redacted. System status is read-only. No shell, no network.
 // Content is never logged.
 
 #include "cipher/memory_commands.hpp"

@@ -1,6 +1,7 @@
 #include "cipher/abilities.hpp"
 #include "cipher/memory_commands.hpp"
 #include "cipher/serve_mode.hpp"
+#include "cipher/system_status.hpp"
 
 #include <nlohmann/json.hpp>
 
@@ -168,6 +169,29 @@ void test_serve_answers_intents_without_backend() {
     check(contains(out2.str(), "backend_unavailable"), "abilities stay off unless opted in");
 }
 
+void test_system_status() {
+    cipher::SystemStatus s;
+    s.memory_total_bytes = 16ull << 30;
+    s.memory_used_bytes = 8ull << 30;
+    s.battery_percent = 80;
+    s.charging = true;
+    s.disk_free_bytes = 100ull << 30;
+    check(contains(cipher::format_system_status(s, "how much memory"), "8.0 of 16.0 gigabytes used, 50 percent"),
+          "status formats memory");
+    check(contains(cipher::format_system_status(s, "battery"), "80 percent, charging"), "status formats battery");
+    check(contains(cipher::format_system_status(s, "disk space"), "100.0 gigabytes free"), "status formats disk");
+    s.battery_percent = -1;
+    const std::string all = cipher::format_system_status(s, "system status");
+    check(contains(all, "Battery is not available") && contains(all, "Memory:") && contains(all, "Disk:"),
+          "status without battery");
+    cipher::AbilityContext ctx;
+    bool handled = false;
+    ask(ctx, "System status", &handled);
+    check(handled, "system status is a local intent");
+    ask(ctx, "explain what a lithium battery is made of and how the chemistry works in detail", &handled);
+    check(!handled, "long battery question goes to the model");
+}
+
 } // namespace
 
 int main() {
@@ -179,6 +203,7 @@ int main() {
     test_notes_take_and_read();
     test_read_file_is_confined_and_redacted();
     test_serve_answers_intents_without_backend();
+    test_system_status();
     std::cout << "\n" << g_passes << " passed, " << g_failures << " failed\n";
     return g_failures == 0 ? 0 : 1;
 }

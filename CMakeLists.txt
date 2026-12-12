@@ -201,6 +201,7 @@ add_library(cipher_backends
     src/model_tool_loop.cpp
     src/serve_mode.cpp
     src/abilities.cpp
+    src/system_status.cpp
     src/tutor.cpp
 )
 target_include_directories(cipher_backends PUBLIC include)
