@@ -3,12 +3,15 @@
 
 // Serve-mode local abilities (cipher_abilities = on), answered without a model call.
 // Writes go only to the existing memory store and notes folder, through their own checks.
-// read file is read-only, inside cipher_files_dir, size-capped and redacted. No shell, no network.
+// read file is read-only, inside cipher_files_dir, size-capped and redacted. System status is read-only. No shell, no network.
 // Content is never logged.
 
+#include "cipher/apps.hpp"
 #include "cipher/memory_commands.hpp"
 
 #include <cstddef>
+#include <ctime>
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -19,7 +22,11 @@ struct AbilityContext {
     std::string notes_dir;            // empty = note intents off
     std::string files_dir;            // cipher_files_dir; empty = read file off
     std::string private_file;         // memory file; never readable through read file
-    std::vector<std::string> other_private_files; // cipher.conf, log, frontier usage file: same rule
+    std::vector<std::string> other_private_files; // cipher.conf, log, frontier usage file, reminders: same rule
+    std::string reminders_file;       // cipher_reminders_file; empty = reminders off
+    std::string apps_file;            // cipher_apps_file; empty = open <app> off
+    AppLauncher launcher;             // test hook; null = launch_target
+    std::function<std::time_t()> now; // test hook; null = system clock
     std::size_t max_reply_bytes = 600;
 };
 

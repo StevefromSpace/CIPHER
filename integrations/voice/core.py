@@ -15,6 +15,7 @@ import time
 from typing import Callable, List, Optional
 
 FALLBACK_TEXT = "One moment please."
+DUE_REMINDERS_TEXT = "__due_reminders__"  # reserved poll utterance; CIPHER answers with spoken due reminders or ""
 
 
 class State(enum.Enum):
@@ -100,7 +101,8 @@ class VoiceLoop:
                  session: str = "voice", poll_s: float = 0.05, end_silence_frames: int = 1,
                  barge_frames: int = 2, min_utterance_frames: int = 0, listen_timeout_frames: int = 400,
                  max_utterance_frames: int = 940,  # ~30 s at 32 ms frames; caps one endless utterance
-                 on_state: Optional[Callable[[State], None]] = None, say: Optional[Callable[[str], None]] = None):
+                 on_state: Optional[Callable[[State], None]] = None, say: Optional[Callable[[str], None]] = None,
+                 reminder_poll_s: float = 0.0, reminder_clock: Callable[[], float] = time.monotonic):
         self.mic, self.vad, self.stt, self.tts, self.link, self.trigger = mic, vad, stt, tts, link, trigger
         self.guard = guard or EchoGuard()
         self.session, self.poll_s = session, poll_s
@@ -119,6 +121,10 @@ class VoiceLoop:
         self._hits: List[bytes] = []
         self._pending: Optional[str] = None
         self._chunks: List[str] = []
+        self.reminder_poll_s, self._reminder_clock = reminder_poll_s, reminder_clock  # 0 = never poll
+        self._reminder_id: Optional[str] = None
+        self._reminder_last = reminder_clock()
+        self._due: List[str] = []
 
     def _to(self, state: State) -> None:
         self.state = state
@@ -138,6 +144,8 @@ class VoiceLoop:
         except EOFError:
             self.done = True
             return
+        if self.reminder_poll_s and self._waiting_for_speech():
+            self._reminders()
         if self.state is State.IDLE:
             if not self.trigger.fired():
                 return
@@ -150,6 +158,31 @@ class VoiceLoop:
         elif self.state is State.SPEAKING:
             if not self._barge_in_check(frame, speaking=True):
                 self._speak_next()
+
+    # reminders: polled only while nothing is being said or answered, so it never overlaps a request
+    def _waiting_for_speech(self) -> bool:
+        return self.state is State.IDLE or (self.state is State.LISTENING and not self._heard)
+
+    def _reminders(self) -> None:
+        try:
+            if self._reminder_id is not None:
+                reply = self.link.poll(0)
+                if reply is not None and reply.get("id") == self._reminder_id:
+                    self._take_reminder(reply)
+            elif self._reminder_clock() - self._reminder_last >= self.reminder_poll_s:
+                self._reminder_last = self._reminder_clock()
+                self._reminder_id = self.link.send(self.session, DUE_REMINDERS_TEXT)
+        except Exception as exc:  # a dead link is reported by the normal request path
+            self._reminder_id = None
+            self._say(f"[reminder poll failed: {_describe(exc)}]")
+        if self._due and self._waiting_for_speech() and not self._buf:
+            self._start_speaking(self._due.pop(0))
+
+    def _take_reminder(self, reply: dict) -> None:
+        self._reminder_id = None
+        text = reply.get("text")
+        if reply.get("status") == "ok" and isinstance(text, str) and text.strip():
+            self._due.append(text)
 
     # LISTENING
     def _begin_listening(self, first_frames: Optional[List[bytes]] = None) -> None:
@@ -210,6 +243,9 @@ class VoiceLoop:
             self._pending = None
             self._say(f"[cipher unavailable: {_describe(exc)}]")
             self._start_speaking(FALLBACK_TEXT)
+            return
+        if reply is not None and reply.get("id") == self._reminder_id:
+            self._take_reminder(reply)  # arrived while a request was in flight; spoken once idle
             return
         if reply is None or reply.get("id") != self._pending:
             return
