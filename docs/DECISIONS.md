@@ -442,3 +442,9 @@ For full architectural diagrams and long-term philosophical context, see [ARCHIT
 - **Status:** Implemented in PR #147 (opt-in `frontier_usage_file`; the launcher preset sets it). Cap values unchanged (20/session, 100/day, 40000/200000 bytes).
 - **Why:** every CIPHER run starts a new `cipher --serve`, so in-memory day caps were really per-run caps.
 - **Decision:** a request is counted in the file before it is sent. If the file is damaged or cannot be written, the frontier is refused (the user hears the polite fallback) rather than reset to zero; deleting the file resets the day count. Two processes sharing the file may lose one update, so the cap can overshoot by about one request. The `--serve` warmup now goes to the local backend only and never spends a frontier call.
+
+### 31. No required Ollama; frontier-only router allowed (Lead Decision, owner to review)
+
+- **Status:** Implemented in the feat/llama-default-local PR, with #167 (docs) and #168 (voice doctor). Owner asked to be free of Ollama (independence charter, VISION).
+- **Decision:** nothing requires or defaults to Ollama. The recommended local runtime is the in-process llama.cpp backend (`llama_model_path`, build with `scripts/verify.ps1 -Llama`); `ollama_port` stays an optional adapter. `router = on` no longer needs a local backend: with none, the frontier answers every non-local_only request under the same caps, and the serve warmup is skipped.
+- **Unchanged:** decision 21 (CIPHER_WITH_LLAMA default OFF, so the default build has no downloads); the model tool loop stays Ollama-only. Deleting the Ollama code or making the llama build default are owner questions.

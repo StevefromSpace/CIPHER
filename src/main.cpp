@@ -183,6 +183,7 @@ int run_serve_mode(const cipher::Config& cfg, cipher::Logger& log, cipher::IAssi
         router = std::make_unique<cipher::RouterBackend>(local, frontier.get(), true);
         serve_options.allow_remote = true;
         serve_options.warmup_backend = local;  // a warmup must never cost a frontier call
+        if (local == nullptr) serve_options.warmup = false;  // frontier-only: nothing local to warm
         log.info(use_cli ? "router on: frontier via " + cfg.frontier_transport
                          : "router on: frontier port " + std::to_string(cfg.frontier_port) + ", model " + cfg.frontier_model);
     }
@@ -246,7 +247,7 @@ int run_repl(const cipher::Config& cfg, cipher::Logger& log, cipher::MemoryComma
     cipher::CipherCore core;
     std::cout << "CIPHER v" << cipher::CipherCore::version() << '\n';
     std::cout << "Contextual Intelligence Platform for Home, Enterprise & Research\n";
-    std::cout << "Type 'help' to begin. This build runs locally; `ask` needs ollama_port or llama_model_path in cipher.conf.\n\n";
+    std::cout << "Type 'help' to begin. This build runs locally; `ask` needs llama_model_path (or ollama_port) in cipher.conf.\n\n";
 
     std::string input;
     const cipher::NotesExporter notes(cfg.notes_dir);

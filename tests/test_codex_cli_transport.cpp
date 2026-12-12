@@ -180,8 +180,8 @@ void test_config() {
     const std::string local = "ollama_port = 11434\n";
     const auto good = cipher::ConfigParser::load_from_string(local + "router = on\nfrontier_transport = codex_cli\n");
     check(good.ok() && good.config.frontier_transport == "codex_cli", "config: codex_cli needs no port or model");
-    check(!cipher::ConfigParser::load_from_string("router = on\nfrontier_transport = codex_cli\n").ok(),
-          "config: codex_cli with router needs a local backend");
+    check(cipher::ConfigParser::load_from_string("router = on\nfrontier_transport = codex_cli\n").ok(),
+          "config: codex_cli with router may run frontier-only");
 }
 
 } // namespace
