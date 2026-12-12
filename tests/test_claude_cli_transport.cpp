@@ -147,6 +147,17 @@ void test_prompt_guards_never_launch() {
     check(!backend.execute_request(request_for(std::string(cipher::kClaudeCliMaxPromptBytes + 1, 'a'))).is_ok() &&
               runner.calls == 0,
           "cli: oversize prompt is refused before launch");
+
+    FakeRunner capped_runner;
+    cipher::FrontierConfig capped = cli_config();
+    capped.max_prompt_bytes = cipher::kClaudeCliMaxPromptBytes;
+    capped.limits.max_requests_session = 1;
+    cipher::FrontierBackend capped_backend(capped, cipher::make_claude_cli_transport(capped_runner, "claude"));
+    const auto too_long = capped_backend.execute_request(request_for(std::string(cipher::kClaudeCliMaxPromptBytes + 1, 'a')));
+    check(!too_long.is_ok() && too_long.error.value_or("") == "Frontier prompt is too long." && capped_runner.calls == 0,
+          "cli: max_prompt_bytes refuses an oversize prompt before the caps", too_long.error.value_or(""));
+    check(capped_backend.execute_request(request_for(kPrompt)).is_ok(),
+          "cli: a refused oversize prompt does not use up the request cap");
 }
 
 void test_validate_and_config() {

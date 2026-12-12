@@ -19,9 +19,9 @@ Status values:
 | M3 | Medium | The abilities file read protects only the memory file, not `cipher.log` or `cipher.conf`. | fixed (#174) |
 | M4 | Medium | In serve mode the Codex transport can be asked to read files anywhere (whole-disk read-only sandbox). | **owner** |
 | L1 | Low | The Claude orchestration executor lacks `--setting-sources ""`, `--strict-mcp-config` and `--disable-slash-commands`. | fixed (#174) |
-| L2 | Low | The 32000-byte CLI prompt cap plus flags can exceed the Windows 32767-character command line, and usage is already charged. | partly fixed (#174: cap 24000); over-cap prompt still charged before refusal, open |
+| L2 | Low | The 32000-byte CLI prompt cap plus flags can exceed the Windows 32767-character command line, and usage is already charged. | fixed (#174: cap 24000; #176: over-cap prompt refused before it counts against the caps) |
 | L3 | Low | Atomic-write temp file has a predictable name and plain truncating open. | fixed (#174) |
-| L4 | Low | The usage-file lost update between processes is documented. A write failure in `record_received` is ignored. | open |
+| L4 | Low | The usage-file lost update between processes is documented. A write failure in `record_received` is ignored. | write failure now logged (#176); the cross-process lost update stays documented |
 | L5 | Low | Junction swap and hard links inside `cipher_files_dir` (needs write access to that folder). | open |
 | L6 | Low | No `--` before the prompt in the Claude CLI transport (mitigated by leading `-` rejection). | fixed (#174) |
 | L7 | Low | `find_codex_executable` falls back to a user-writable npm folder outside PATH. | open |

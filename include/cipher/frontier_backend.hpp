@@ -25,6 +25,7 @@ struct FrontierConfig {
     std::string api_key;  // read from an environment variable by the caller; never logged
     FrontierLimits limits;
     std::string usage_file;  // empty: day counters reset on restart; else "day requests bytes", shared across runs
+    std::size_t max_prompt_bytes{0};  // 0: no limit; else longer prompts are refused before they count against the caps
 };
 
 /** One OpenAI-compatible POST to 127.0.0.1:port. Injectable so tests never open a socket. */

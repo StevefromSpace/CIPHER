@@ -156,12 +156,16 @@ void FrontierBackend::record_received(std::size_t received_bytes) {
     DayUsage usage;
     if (!config_.usage_file.empty() && read_usage(config_.usage_file, current_day_, usage)) {
         usage.bytes += received_bytes;
-        write_usage(config_.usage_file, usage);  // best effort: the request itself was already counted
+        // The request itself was already counted, so a failed write only loses the received bytes.
+        if (!write_usage(config_.usage_file, usage) && log_) log_("frontier usage file not writable: " + config_.usage_file);
     }
 }
 
 AssistantResponse FrontierBackend::execute_request(const AssistantRequest& request) {
     if (!valid_) return failure(AssistantStatus::Unavailable, "Frontier backend is not configured.");
+    if (config_.max_prompt_bytes != 0 && request.prompt.size() > config_.max_prompt_bytes) {
+        return failure(AssistantStatus::PolicyViolation, "Frontier prompt is too long.");
+    }
 
     const nlohmann::json message{{"role", "user"}, {"content", request.prompt}};
     const nlohmann::json payload{{"model", config_.model}, {"messages", nlohmann::json::array({message})}, {"stream", false}};
