@@ -455,3 +455,8 @@ For full architectural diagrams and long-term philosophical context, see [ARCHIT
 - **Why:** owner wants independence from external runtimes (VISION independence charter). llama.cpp covers what Ollama did: same text tool-call protocol, same serve cancel/timeout behaviour, and it ran Qwen2.5-3B Q4_K_M in-process (loads in 8 s, about 2.2 GB peak).
 - **Cost:** the default build downloads and compiles llama.cpp (heavy on 8 GB RAM; build with low parallelism). CI Build & Test jobs pass OFF to stay fast; the llama.cpp Runtime job tests ON.
 - **Unchanged:** OpenClaw/Dodaios/Leon integrations may still name `ollama/...` models; those are external gateways, not CIPHER dependencies.
+
+### 33. Assistant abilities beyond read-only (Owner decision, 2026-12-12)
+- **Status:** Accepted. Owner asked for timers, opening apps, system status, web search, a coding preview, calendar/email and a wake word; PC control and smart home later.
+- **Boundaries:** apps open only from an owner-edited list, and the utterance only selects an entry, never becomes a command, path or URL. Web search is off by default and goes to a search service the owner configures. Calendar and email are read and draft only, never send; credentials never go into memory, notes or logs. A wake-word engine may be added as an optional dependency; push-to-talk stays the default. The coding preview proposes a diff in a throwaway worktree and never touches the owner's checkout or pushes.
+- **Unchanged:** shell commands, typing and clicking need a separate permission design.
