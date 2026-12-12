@@ -24,7 +24,7 @@ struct RigConfig {
     std::string agent = "claude";          // "local" drives LocalToolAgent over local_backend (docs-only writes);
                                            // "codex" drives CodexToolAgent (model "" = codex default, no USD cap)
     IAssistantBackend* local_backend = nullptr;  // not owned; must outlive the rig
-    std::string local_family;              // model_family reported for local runs (ollama|llama|openclaw)
+    std::string local_family;              // model_family reported for local runs (llama|openclaw)
 };
 
 // Production wiring for one issue: system process runner, git worktree backend, Claude-driven agent and the

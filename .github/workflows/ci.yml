@@ -8,8 +8,9 @@
 #
 # A dedicated Python job tests the assistant integration adapters and developer pipeline.
 #
-# The default build needs no AI providers, paid services, API keys, or models.
-# The llama-runtime job builds the optional in-process llama.cpp backend
+# llama.cpp is the default local backend, but the Build & Test and Python jobs pass
+# -DCIPHER_WITH_LLAMA=OFF to stay fast and download-free; no API keys or models needed.
+# The llama-runtime job builds the in-process llama.cpp backend
 # (pinned source tarball, SHA-256 checked by CMake) and runs real inference on
 # a tiny pinned GGUF test model (also SHA-256 checked). No API keys are used.
 
@@ -20,6 +21,9 @@ on:
     branches: [main]
   # No branch filter: stacked PRs (base != main) must also receive CI runs.
   pull_request:
+
+permissions:
+  contents: read
 
 jobs:
   build-and-test:
@@ -45,7 +49,7 @@ jobs:
       #    -DCMAKE_BUILD_TYPE=Release selects an optimised build.
       #    BUILD_TESTING=ON (the default) ensures the test target is compiled.
       - name: Configure (CMake)
-        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCIPHER_WITH_LLAMA=OFF
 
       # 3. Compile every target (main library, executable, and test binary).
       - name: Build
@@ -101,7 +105,7 @@ jobs:
 
       - name: Build C++ Test Binaries for Pipeline Verifier
         run: |
-          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCIPHER_WITH_LLAMA=OFF
           cmake --build build --config Release
           for f in build/cipher_*tests; do cp "$f" "$f.exe"; done
           chmod +x build/*.exe

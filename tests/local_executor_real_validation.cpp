@@ -1,8 +1,8 @@
-// Manual live validation of the local executor (NOT in CTest; free, local Ollama only).
-//   cipher_local_executor_validation [model]      (default qwen2.5:3b at 127.0.0.1:11434)
+// Manual live validation of the local executor (NOT in CTest; free, in-process llama.cpp only).
+//   cipher_local_executor_validation <model.gguf>
 // Runs ImplementationRig(agent=local) once on a docs-only task in a throwaway git repo. A small model failing
 // (ImplementationFailed) is an expected, recorded outcome, not a bug. Prints PASS / FAIL / SKIP.
-#include "cipher/ollama_backend.hpp"
+#include "cipher/llama_backend.hpp"
 #include "cipher/orchestration/executable_resolver.hpp"
 #include "cipher/orchestration/implementation_rig.hpp"
 
@@ -26,10 +26,11 @@ std::string git(ProcessRunner& runner, const std::string& exe, const fs::path& r
 }  // namespace
 
 int main(int argc, char** argv) {
-    cipher::OllamaConfig oc;
-    if (argc > 1) oc.model = argv[1];
-    cipher::OllamaBackend backend(oc);
-    if (!backend.is_available()) { std::cout << "SKIP: Ollama not reachable\n"; return 0; }
+    if (argc < 2) { std::cout << "SKIP: pass a .gguf model path\n"; return 0; }
+    cipher::LlamaCppConfig lc;
+    lc.model_path = argv[1];
+    cipher::LlamaCppBackend backend(lc);
+    if (!backend.is_available()) { std::cout << "SKIP: " << backend.load_error() << "\n"; return 0; }
     try {
         const auto stamp = std::chrono::steady_clock::now().time_since_epoch().count();
         const fs::path base = fs::temp_directory_path() / ("cipher local validation " + std::to_string(stamp));
@@ -49,7 +50,7 @@ int main(int argc, char** argv) {
         config.worktree_root = base / "worktrees";
         config.agent = "local";
         config.local_backend = &backend;
-        config.local_family = "ollama";
+        config.local_family = "llama";
         ImplementationRig rig(config, 1, "Append the single line 'Validated locally.' to the end of docs/NOTES.md");
         JobRecord record;
         record.state = State::Implementation;

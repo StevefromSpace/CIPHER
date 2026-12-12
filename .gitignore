@@ -56,3 +56,7 @@ cipher_memory.txt.tmp
 
 # Recovered pipeline notes (kept local, never committed)
 /.recovery/
+
+# Local model files and per-run frontier usage logs
+models/
+frontier_usage*.txt

@@ -1,7 +1,6 @@
 #include "cipher/filesystem_tools.hpp"
 #include "cipher/memory.hpp"
 #include "cipher/model_tool_loop.hpp"
-#include "cipher/ollama_backend.hpp"
 
 #include <algorithm>
 #include <filesystem>
@@ -457,41 +456,6 @@ void test_fs_unregistered_tool_is_not_offered() {
           "filesystem.read leaked into the prompt or ran");
 }
 
-// Same loop, real OllamaBackend, fake HTTP transport: the Ollama path end to end.
-struct FakeOllama {
-    std::vector<std::string> generate_replies;
-    std::vector<std::string> generate_bodies;
-
-    cipher::HttpResult operator()(int, const std::string&, const std::string& path, const std::string& body, double) {
-        cipher::HttpResult result;
-        result.outcome = cipher::HttpOutcome::Ok;
-        result.status_code = 200;
-        if (path != "/api/generate") { result.body = "{}"; return result; }
-        const std::size_t index = std::min(generate_bodies.size(), generate_replies.size() - 1);
-        generate_bodies.push_back(body);
-        result.body = "{\"model\":\"m\",\"response\":\"" + generate_replies[index] + "\",\"done\":true}";
-        return result;
-    }
-};
-
-void test_fs_read_through_ollama_backend() {
-    FsHarness h;
-    FakeOllama server;
-    server.generate_replies = {"TOOL_CALL: filesystem.read note.txt", "It says hello."};
-    cipher::OllamaBackend ollama(cipher::OllamaConfig{}, std::ref(server));
-    cipher::ModelToolLoop loop(ollama, h.registry,
-        [&h](const std::string&, const std::string&, const std::string&) { ++h.confirmations; return true; },
-        30.0, cipher::model_offered_tool_ids());
-
-    check(starts_with(loop.run("what does note.txt say"), "It says hello."), "ollama: end-to-end answer is returned",
-          "answer missing");
-    check(h.confirmations == 1, "ollama: owner asked once", "confirmations were " + std::to_string(h.confirmations));
-    check(server.generate_bodies.size() == 2 && contains(server.generate_bodies[1], "hello from the file"),
-          "ollama: file content is only in the follow-up request to the local server", "content missing");
-    check(!server.generate_bodies.empty() && !contains(server.generate_bodies[0], "hello from the file"),
-          "ollama: the first request carries no file content", "content in first request");
-}
-
 // llama.cpp cannot be driven without a model file; this scripted backend reports the same capabilities
 // (VerifiedLocal, no native tools) and proves the loop is backend-agnostic. The real in-process backend
 // is wired to the same loop in main.cpp.
@@ -821,7 +785,6 @@ int main() {
     test_fs_output_cap_is_enforced();
     test_fs_read_refused_on_non_local_route();
     test_fs_unregistered_tool_is_not_offered();
-    test_fs_read_through_ollama_backend();
     test_fs_read_through_llama_like_backend();
     test_v1_multi_step_list_then_read_with_trace();
     test_v1_named_unread_file_is_read_before_answer();

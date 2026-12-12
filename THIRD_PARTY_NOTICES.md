@@ -145,7 +145,7 @@ limitations under the License.
 * **SHA-256:** `9bea4c8066ef4a1c206b2be5a36302f8926f7fdc6087af5d20b417d0cf103ea6`
 * **Upstream License:** MIT License
 * **Copyright:** Copyright (c) 2013-2023 Niels Lohmann
-* **Use in CIPHER:** JSON encoding and decoding in the Ollama backend (`src/ollama_backend.cpp`) only. Compiled into `cipher_ollama`; not exposed in public headers.
+* **Use in CIPHER:** JSON encoding and decoding in the frontier, CLI transport, serve-mode and orchestration sources (`src/`). Compiled into `cipher_backends` and the orchestration library; not exposed in public headers.
 * **License Notice (MIT):**
 ```text
 Permission is hereby granted, free of charge, to any person obtaining a copy

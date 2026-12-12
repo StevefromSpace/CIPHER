@@ -271,7 +271,7 @@ void test_blocked_pause_does_not_consume_budget() {
 void test_two_failed_executions_end_needs_human() {
     ScriptedExecutor executor;
     InMemoryJobStore store;
-    for (int i = 0; i < 3; ++i) executor.queue(Role::Implementation, role_result(EventKind::ImplementationFailed, "", "ollama"));
+    for (int i = 0; i < 3; ++i) executor.queue(Role::Implementation, role_result(EventKind::ImplementationFailed, "", "llama"));
     Orchestrator orch(30, IssueFacts{}, executor, store, Policy{});
     orch.start();
     orch.advance();

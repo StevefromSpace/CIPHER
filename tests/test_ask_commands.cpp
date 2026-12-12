@@ -10,7 +10,7 @@
 // ---------------------------------------------------------------------------
 // test_ask_commands.cpp  —  owner-typed `ask` command (v0.5 local backend)
 //
-// A scripted backend stands in for Ollama, so these tests need no server.
+// A scripted backend stands in for a real model, so these tests need no server.
 // They check routing of the REPL line, the local_only and no-tools request
 // shape, the fail-closed route check, and the printed failure messages.
 // ---------------------------------------------------------------------------
@@ -78,8 +78,8 @@ void test_other_lines_are_not_handled() {
 void test_disabled_backend_says_how_to_enable() {
     cipher::AskCommands ask(nullptr);
     const cipher::AskCommandResult result = ask.execute("ask hello");
-    check(result.handled && result.text.find("ollama_port") != std::string::npos,
-          "disabled: ask explains ollama_port",
+    check(result.handled && result.text.find("llama_model_path") != std::string::npos,
+          "disabled: ask explains llama_model_path",
           "text was: " + result.text);
 }
 

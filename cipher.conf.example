@@ -93,23 +93,6 @@ log_level = info
 # filesystem_read_root = C:/Users/you/Documents/notes
 
 # ---------------------------------------------------------------------------
-# ollama_port
-#
-# Optional alternative local runtime; llama_model_path is the recommended one.
-# Optional port of a local Ollama server on 127.0.0.1. Enables the owner-typed
-# `ask <question>` command. CIPHER only sends to 127.0.0.1 and refuses to send
-# if the route is not verified local. Ask sends the typed text, plus a saved
-# note only when you name it with `ask --memory <id>`.
-# Set either ollama_port or llama_model_path, not both.
-#
-# Default: 0 (disabled)
-# ---------------------------------------------------------------------------
-# ollama_port = 11434
-
-# ollama_model: model name sent to Ollama (default: qwen2.5:3b)
-# ollama_model = qwen2.5:3b
-
-# ---------------------------------------------------------------------------
 # Optional router for `cipher --serve` (CIPHER P1, docs/ASSISTANT_PLAN.md). Off by default.
 # router=on sends long, hard or tool-heavy requests to an OpenAI-compatible proxy on
 # 127.0.0.1 and everything else (and any failure or cap) to the local backend.
@@ -136,7 +119,7 @@ log_level = info
 
 # ---------------------------------------------------------------------------
 # `cipher --serve` keys (JSON Lines mode for a voice app; see docs/CIPHER_API.md).
-# serve mode uses the same backend as `ask` (ollama_port or llama_model_path).
+# serve mode uses the same backend as `ask` (llama_model_path or openclaw_path).
 #   serve_profile          persona: "tutor" or "assistant" (general voice assistant) (default: tutor)
 #   tutor_max_turns        history turns kept per session, 1-20 (default: 6)
 #   tutor_max_reply_bytes  reply cap, cut at a sentence end, 50-4000 (default: 600)
@@ -158,12 +141,12 @@ log_level = info
 # ---------------------------------------------------------------------------
 # llama_model_path
 #
-# RECOMMENDED local runtime. Optional path of a local GGUF model file. `ask` then runs the model inside
+# Default local runtime. Optional path of a local GGUF model file. `ask` then runs the model inside
 # CIPHER through llama.cpp: no server, no network. CIPHER never downloads a
-# model; you supply the file. Needs a build with -DCIPHER_WITH_LLAMA=ON.
+# model; you supply the file. Built in by default (-DCIPHER_WITH_LLAMA=OFF removes it).
 # CIPHER refuses to start if the file is missing or not a valid GGUF model.
 # Text protocol only: tools are offered via model_tool_calls, never native tool calling.
-# Set either ollama_port or llama_model_path, not both.
+# Set either llama_model_path or openclaw_path, not both.
 #
 # Default: (none, disabled)
 # ---------------------------------------------------------------------------
@@ -198,7 +181,7 @@ log_level = info
 # during `ask`. CIPHER validates the path, shows you the resolved file, and each
 # proposed call needs you to type exactly `yes`. The file text goes only to the
 # local model. Memory tools are never offered; there are no write tools. Works
-# with ollama_port or llama_model_path (text protocol, no native tool calling).
+# with llama_model_path or openclaw_path (text protocol, no native tool calling).
 #
 # Default: false
 # ---------------------------------------------------------------------------
