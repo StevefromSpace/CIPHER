@@ -132,6 +132,7 @@ int run_serve_mode(const cipher::Config& cfg, cipher::Logger& log, cipher::IAssi
     serve_options.memory_file = cfg.memory_file;
     serve_options.reminders_file = cfg.cipher_reminders_file;
     serve_options.apps_file = cfg.cipher_apps_file;
+    serve_options.web_search_url = cfg.web_search_url;
     serve_options.other_private_files = {CONFIG_FILE, cfg.log_file, cfg.frontier_usage_file,
                                         cfg.cipher_reminders_file, cfg.cipher_apps_file};
     // Opt-in router (router = on): hard prompts may go to the loopback frontier proxy, everything else stays local.

@@ -392,6 +392,11 @@ static void test_ability_keys() {
     check(!cipher::ConfigParser::load_from_string("cipher_apps_file = apps.txt\n").ok(), "cipher_apps_file rejects a relative path", "accepted");
     check(!cipher::ConfigParser::load_from_string("cipher_reminders_file = reminders.txt\n").ok(),
           "cipher_reminders_file rejects a relative path", "accepted");
+    check(cipher::ConfigParser::defaults().web_search_url.empty(), "web_search_url default: off", "expected empty");
+    check(cipher::ConfigParser::load_from_string("web_search_url = https://x.org/?q={query}\n").config.web_search_url == "https://x.org/?q={query}",
+          "web_search_url accepts https with {query}", "not stored");
+    check(!cipher::ConfigParser::load_from_string("web_search_url = http://x.org/?q={query}\n").ok(), "web_search_url rejects http", "accepted");
+    check(!cipher::ConfigParser::load_from_string("web_search_url = https://x.org/?q=1\n").ok(), "web_search_url needs {query}", "accepted");
     check(!cipher::ConfigParser::load_from_string("cipher_abilities = yes\n").ok(), "cipher_abilities rejects yes", "accepted");
 }
 

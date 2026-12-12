@@ -115,6 +115,7 @@ struct Config {
     bool        serve_warmup = true;         // --serve: send one throwaway prompt at startup
     bool        cipher_abilities = false;    // --serve: local intents (time, memory, notes, read file)
     std::string cipher_files_dir;            // --serve: folder `read file` may read; empty = off
+    std::string web_search_url;              // --serve: https URL with {query}; empty = web search off
     std::string cipher_apps_file;            // --serve: absolute path of the owner-edited apps list; empty = open <app> off
     std::string cipher_reminders_file;       // --serve: absolute path of the reminders file; empty = reminders off
     bool        model_tool_calls = false;    // Effective with any local backend (llama_model_path or openclaw_path)

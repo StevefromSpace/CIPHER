@@ -143,6 +143,11 @@ log_level = info
 # "open <name>" needs cipher_apps_file (absolute path): one "name = target" line each, "#" comments.
 # The spoken name only picks a line (exact match); it is never run as a command. Target = program, folder or URL.
 # cipher_apps_file = C:/Users/you/cipher-home/apps.txt
+# "search for <x>", "search the web for <x>", "look up <x>": off unless web_search_url is set (Windows only for now).
+# https only, must contain {query}. Your query text is sent to that host (and only that host); results are
+# shown as title: snippet and never sent to a model. Parsing understands the Wikipedia API shape only, so this
+# is an encyclopedia lookup, not a general web index.
+# web_search_url = https://en.wikipedia.org/w/api.php?action=query&list=search&format=json&srlimit=3&srsearch={query}
 
 # ---------------------------------------------------------------------------
 # llama_model_path

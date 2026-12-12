@@ -3,11 +3,13 @@
 
 // Serve-mode local abilities (cipher_abilities = on), answered without a model call.
 // Writes go only to the existing memory store and notes folder, through their own checks.
-// read file is read-only, inside cipher_files_dir, size-capped and redacted. System status is read-only. No shell, no network.
+// read file is read-only, inside cipher_files_dir, size-capped and redacted. System status is read-only. No shell.
+// The only network use is web search (web_search_url, off by default): the query goes to that one host.
 // Content is never logged.
 
 #include "cipher/apps.hpp"
 #include "cipher/memory_commands.hpp"
+#include "cipher/web_search.hpp"
 
 #include <cstddef>
 #include <ctime>
@@ -25,6 +27,8 @@ struct AbilityContext {
     std::vector<std::string> other_private_files; // cipher.conf, log, frontier usage file, reminders: same rule
     std::string reminders_file;       // cipher_reminders_file; empty = reminders off
     std::string apps_file;            // cipher_apps_file; empty = open <app> off
+    std::string web_search_url;       // web_search_url (https, has {query}); empty = web search off
+    WebFetcher fetcher;               // test hook; null = http_get
     AppLauncher launcher;             // test hook; null = launch_target
     std::function<std::time_t()> now; // test hook; null = system clock
     std::size_t max_reply_bytes = 600;
