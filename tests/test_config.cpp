@@ -1,5 +1,6 @@
 #include "cipher/config.hpp"
 
+#include <filesystem>
 #include <fstream>
 #include <iostream>
 #include <string>
@@ -214,25 +215,22 @@ static void test_filesystem_read_root_defaults_to_unavailable() {
           "Expected filesystem_read_root 'notes'");
 }
 
-static void test_ollama_port_defaults_to_disabled_and_parses_valid_ports() {
-    check(cipher::ConfigParser::defaults().ollama_port == 0,
-          "ollama_port default: ask is disabled",
-          "Expected ollama_port 0 in defaults");
-
-    const cipher::ConfigResult r = cipher::ConfigParser::load_from_string("ollama_port = 11434\n");
-    check(r.ok() && r.config.ollama_port == 11434,
-          "ollama_port: valid port is stored",
-          "Expected ollama_port 11434");
-
-    const cipher::ConfigResult high = cipher::ConfigParser::load_from_string("ollama_port = 65535\n");
-    check(high.ok() && high.config.ollama_port == 65535,
-          "ollama_port: 65535 is accepted",
-          "Expected ollama_port 65535");
+static void test_removed_ollama_keys_fail_with_migration_message() {
+    const char* keys[] = {"ollama_port = 11434\n", "ollama_model = qwen2.5:3b\n"};
+    for (const char* text : keys) {
+        const std::string key = std::string(text).substr(0, std::string(text).find(' '));
+        const cipher::ConfigResult r = cipher::ConfigParser::load_from_string(text);
+        check(!r.ok() && r.errors[0].line == 1 &&
+                  r.errors[0].message == key + ": Ollama support was removed. "
+                                              "Use llama_model_path = <path to a .gguf model> instead.",
+              "removed key fails with a clear message: " + key,
+              "Unexpected result for: " + std::string(text));
+    }
 }
 
 static void test_orchestration_agent_local_needs_a_backend() {
     check(cipher::ConfigParser::defaults().orchestration_agent == "claude", "orchestration_agent: default claude", "default");
-    check(cipher::ConfigParser::load_from_string("orchestration_agent = local\nollama_port = 11434\n").ok(),
+    check(cipher::ConfigParser::load_from_string("orchestration_agent = local\nllama_model_path = models/tiny.gguf\n").ok(),
           "orchestration_agent: local with a backend ok", "rejected");
     check(!cipher::ConfigParser::load_from_string("orchestration_agent = local\n").ok(),
           "orchestration_agent: local without a backend fails closed", "accepted");
@@ -240,14 +238,6 @@ static void test_orchestration_agent_local_needs_a_backend() {
           "orchestration_agent: unknown value rejected", "accepted");
     check(cipher::ConfigParser::load_from_string("orchestration_agent = codex\n").ok(),
           "orchestration_agent: codex accepted without a local backend", "rejected");
-}
-
-static void test_ollama_model_default_parses_and_rejects_empty() {
-    check(cipher::ConfigParser::defaults().ollama_model == "qwen2.5:3b", "ollama_model default", "Expected qwen2.5:3b");
-    const cipher::ConfigResult r = cipher::ConfigParser::load_from_string("ollama_model = llama3.2:1b\n");
-    check(r.ok() && r.config.ollama_model == "llama3.2:1b", "ollama_model: value is stored", "Expected llama3.2:1b");
-    const cipher::ConfigResult empty = cipher::ConfigParser::load_from_string("ollama_model =\n");
-    check(!empty.ok() && empty.errors[0].line == 1, "ollama_model: empty value rejected", "Expected line 1 error");
 }
 
 static void test_tutor_timeout_seconds() {
@@ -263,18 +253,7 @@ static void test_tutor_timeout_seconds() {
     check(all_rejected, "tutor_timeout_seconds: out-of-range and malformed values rejected", "a bad value was accepted");
 }
 
-static void test_ollama_port_rejects_invalid_values() {
-    const char* bad[] = {"ollama_port = 0\n", "ollama_port = 65536\n", "ollama_port = +80\n",
-                         "ollama_port = 80x\n", "ollama_port = abc\n", "ollama_port =\n"};
-    for (const char* text : bad) {
-        const cipher::ConfigResult r = cipher::ConfigParser::load_from_string(text);
-        check(!r.ok() && r.errors[0].line == 1 && r.config.ollama_port == 0,
-              std::string("ollama_port: rejected ") + text,
-              "Expected an error on line 1 and port 0 for: " + std::string(text));
-    }
-}
-
-static void test_llama_model_path_parses_and_excludes_ollama_port() {
+static void test_llama_model_path_parses_and_excludes_openclaw_path() {
     check(cipher::ConfigParser::defaults().llama.model_path.empty(),
           "llama_model_path default: llama.cpp backend off",
           "Expected an empty llama_model_path in defaults");
@@ -292,10 +271,11 @@ static void test_llama_model_path_parses_and_excludes_ollama_port() {
 
     // Two backends at once would leave it unclear which one sees the owner's prompts.
     const cipher::ConfigResult both = cipher::ConfigParser::load_from_string(
-        "ollama_port = 11434\nllama_model_path = models/tiny.gguf\n");
-    check(!both.ok() && both.errors[0].line == 0 && both.config.ollama_port == 0 &&
+        "openclaw_path = " + (std::filesystem::current_path() / "openclaw").generic_string() +
+        "\nllama_model_path = models/tiny.gguf\n");
+    check(!both.ok() && both.errors[0].line == 0 && both.config.openclaw_path.empty() &&
               both.config.llama.model_path.empty(),
-          "llama_model_path: rejected together with ollama_port",
+          "llama_model_path: rejected together with openclaw_path",
           "Expected a file-level error and defaults when both backends are set");
 }
 
@@ -624,12 +604,10 @@ int main() {
     test_load_from_string_memory_file();
     test_memory_file_defaults_to_disabled();
     test_filesystem_read_root_defaults_to_unavailable();
-    test_ollama_port_defaults_to_disabled_and_parses_valid_ports();
+    test_removed_ollama_keys_fail_with_migration_message();
     test_orchestration_agent_local_needs_a_backend();
-    test_ollama_port_rejects_invalid_values();
     test_tutor_timeout_seconds();
-    test_ollama_model_default_parses_and_rejects_empty();
-    test_llama_model_path_parses_and_excludes_ollama_port();
+    test_llama_model_path_parses_and_excludes_openclaw_path();
     test_llama_settings_default_to_previous_fixed_values();
     test_llama_settings_parse_valid_values();
     test_llama_settings_reject_invalid_values();

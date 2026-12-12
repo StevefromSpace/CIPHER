@@ -18,7 +18,7 @@ Earlier milestones added configuration and diagnostics (v0.2). Config and loggin
 - Clear error messages when the configuration file contains mistakes.
 - Sensible defaults when no configuration file is present.
 
-Persistent memory is available as opt-in REPL commands (set `memory_file` in `cipher.conf`). assistant mode (opt-in, `docs/QUICKSTART.md`): a voice front-end (`scripts/cipher.bat`), a router that hands hard or unanswerable requests to Claude through the `claude` CLI, and local abilities (time, remember/forget, notes, read-only files). What is still not implemented: computer control, autonomous planning, general network access, a Codex/OpenAI fallback. Local inference runs only through a configured loopback Ollama or an in-process llama.cpp model.
+Persistent memory is available as opt-in REPL commands (set `memory_file` in `cipher.conf`). assistant mode (opt-in, `docs/QUICKSTART.md`): a voice front-end (`scripts/cipher.bat`), a router that hands hard or unanswerable requests to Claude through the `claude` CLI, and local abilities (time, remember/forget, notes, read-only files). What is still not implemented: computer control, autonomous planning, general network access, a Codex/OpenAI fallback. Local inference runs only through an in-process llama.cpp model (`llama_model_path`).
 
 ## Configuration
 
@@ -92,7 +92,7 @@ Run the program from the build directory:
 %LOCALAPPDATA%\cipher-build-ninja\cipher.exe
 ```
 
-For a voice app, `cipher --serve` runs a JSON-lines loop on stdin/stdout instead of the REPL: send `{"id":"1","text":"hi"}`, get `{"id":"1","text":"...","status":"ok"}` (statuses: `ok`, `bad_request`, `too_long`, `busy`, `timeout`, `backend_unavailable`). Optional request fields `session`, `topic`, `level`; replies use a spoken tutor persona with bounded in-process history. Needs `ollama_port` or `llama_model_path` set, else every request answers `backend_unavailable`. Config keys: `ollama_model`, `serve_profile`, `tutor_max_turns`, `tutor_max_reply_bytes`, `tutor_timeout_seconds` (see `cipher.conf.example`). Optional router (off by default, `docs/ASSISTANT_PLAN.md` P1): `router=on` with `frontier_port`, `frontier_model`, `frontier_key_env` (NAME of the environment variable holding the key, default `CIPHER_FRONTIER_API_KEY`) and caps `frontier_max_requests_session`/`_day`, `frontier_max_bytes_session`/`_day`. Long, hard or tool-heavy requests go to an OpenAI-compatible proxy on 127.0.0.1; anything else, or any frontier failure or cap, stays local; such replies carry `"source":"frontier"`. Bad router config stops startup. Contract: `docs/CIPHER_API.md`. Handover notes: `docs/HANDOFF.md`.
+For a voice app, `cipher --serve` runs a JSON-lines loop on stdin/stdout instead of the REPL: send `{"id":"1","text":"hi"}`, get `{"id":"1","text":"...","status":"ok"}` (statuses: `ok`, `bad_request`, `too_long`, `busy`, `timeout`, `backend_unavailable`). Optional request fields `session`, `topic`, `level`; replies use a spoken tutor persona with bounded in-process history. Needs `llama_model_path` set, else every request answers `backend_unavailable`. Config keys: `serve_profile`, `tutor_max_turns`, `tutor_max_reply_bytes`, `tutor_timeout_seconds` (see `cipher.conf.example`). Optional router (off by default, `docs/ASSISTANT_PLAN.md` P1): `router=on` with `frontier_port`, `frontier_model`, `frontier_key_env` (NAME of the environment variable holding the key, default `CIPHER_FRONTIER_API_KEY`) and caps `frontier_max_requests_session`/`_day`, `frontier_max_bytes_session`/`_day`. Long, hard or tool-heavy requests go to an OpenAI-compatible proxy on 127.0.0.1; anything else, or any frontier failure or cap, stays local; such replies carry `"source":"frontier"`. Bad router config stops startup. Contract: `docs/CIPHER_API.md`. Handover notes: `docs/HANDOFF.md`.
 
 Browser dashboard (stdlib Python, loopback only): `python -m integrations.dashboard.server --cipher <path\to\cipher.exe> [--config <path\to\cipher.conf>] [--port 0]`, then open the printed `http://127.0.0.1:<port>/`.
 
@@ -112,8 +112,7 @@ ctest --test-dir build --output-on-failure
 1. Build the executable: `cmake -S . -B build` then `cmake --build build` (produces `cipher.exe` in the build directory).
 2. Write a file named exactly `cipher.conf` (see `cipher.conf.example`) with at least:
    ```
-   llama_model_path=<path to your .gguf file>   # recommended local runtime (build with -DCIPHER_WITH_LLAMA=ON)
-   # optional alternative to llama_model_path: ollama_port=11434 and ollama_model=<your model>
+   llama_model_path=<path to your .gguf file>   # recommended local runtime (built by default; -DCIPHER_WITH_LLAMA=OFF gives a frontier-only build)
    serve_profile=assistant
    serve_warmup=true
    ```
@@ -181,4 +180,4 @@ To maintain continuity across different models, sessions, and tools, every AI co
 
 ## Development status
 
-This project is experimental and under active development. Do not use it to control important systems or handle secrets. The core has no system-control or general network access. The only network use is a loopback Ollama endpoint when `ollama_port` is set (optional). The in-process llama.cpp backend (`llama_model_path`) uses no network.
+This project is experimental and under active development. Do not use it to control important systems or handle secrets. The core has no system-control or general network access. The in-process llama.cpp backend (`llama_model_path`) uses no network.

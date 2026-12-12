@@ -26,17 +26,15 @@
 //   orchestration_dir — folder for persistent `job` state and events (default: empty = job commands disabled)
 //   orchestration_repo / orchestration_base_sha / orchestration_worktree_root — enable `job task` (paid Claude agent)
 //   orchestration_model, orchestration_budget — Claude model and per-call USD cap for that agent
-//   orchestration_agent — claude, codex or local; local needs ollama_port, llama_model_path or openclaw_path (default: claude)
+//   orchestration_agent — claude, codex or local; local needs llama_model_path or openclaw_path (default: claude)
 //   orchestration_qa — comma list of QA profiles for jobs: check, build, ctest, python (default: check)
 //   openclaw_path — absolute path of the OpenClaw CLI for `ask`; local ollama/ models, no tools (default: empty = off)
-//   ollama_port — 127.0.0.1 port of a local Ollama server for the `ask` command (default: 0 = disabled)
-//   ollama_model — model name sent to Ollama (default: qwen2.5:3b)
 //   tutor_timeout_seconds — most seconds one `--serve` request may wait for the backend, 1-300 (default: 30)
 //   serve_warmup — true makes `--serve` send one throwaway prompt at startup to load the model (default: true)
 //   model_tool_calls — true lets `ask` answers request time.now/system.info, each needing owner "yes" (default: false)
 //   memory_deny — repeatable; a pattern that refuses memory actions, e.g. `share *` (default: none)
 //   llama_model_path — local .gguf file for the in-process llama.cpp backend; needs a
-//                      -DCIPHER_WITH_LLAMA=ON build and excludes ollama_port (default: empty = off)
+//                      default build (-DCIPHER_WITH_LLAMA=ON) and excludes openclaw_path (default: empty = off)
 //   router — off or on; on adds the opt-in router that sends hard prompts to a loopback frontier proxy in `--serve` (default: off)
 //   frontier_port / frontier_model — loopback port and model name of the OpenAI-compatible proxy; both needed when router = on
 //   frontier_transport — http (loopback proxy, default) claude_cli (runs the local `claude -p`, tool-less) or codex_cli (runs `codex exec`, read-only, tools off); the CLI modes need no frontier_port or key; frontier_model optional, passed as --model
@@ -110,8 +108,6 @@ struct Config {
     std::string orchestration_agent = "claude"; // implementation agent: claude, codex or local
     std::string orchestration_qa = "check"; // QA profiles run by the job pipeline
     std::string openclaw_path;               // absolute path of the OpenClaw CLI; empty = off
-    int         ollama_port = 0;             // 0 = `ask` disabled; otherwise 1-65535
-    std::string ollama_model = "qwen2.5:3b"; // Model name for the Ollama backend
     double      tutor_timeout_seconds = 30.0; // `--serve` per-request backend timeout, 1-300
     std::string serve_profile = "tutor";     // --serve persona profile
     int         tutor_max_turns = 6;        // --serve: history turns per session (1-20)
@@ -119,7 +115,7 @@ struct Config {
     bool        serve_warmup = true;         // --serve: send one throwaway prompt at startup
     bool        cipher_abilities = false;    // --serve: local intents (time, memory, notes, read file)
     std::string cipher_files_dir;            // --serve: folder `read file` may read; empty = off
-    bool        model_tool_calls = false;    // Effective only when ollama_port is set
+    bool        model_tool_calls = false;    // Effective with any local backend (llama_model_path or openclaw_path)
     bool        router_on = false;           // router = on; needs frontier_port, frontier_model and a local backend
     std::string frontier_transport = "http"; // http, claude_cli or codex_cli
     int         frontier_port = 0;           // loopback port of the frontier proxy; 0 = unset

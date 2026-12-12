@@ -192,42 +192,42 @@ else()
     target_compile_options(cipher_openclaw PRIVATE -Wall -Wextra -Wpedantic)
 endif()
 
-# cipher_ollama  â€”  loopback HTTP client, Ollama assistant backend, and `ask` command
+# cipher_backends  â€”  loopback HTTP client, frontier/router backends, `ask`, serve mode
 # ---------------------------------------------------------------------------
-add_library(cipher_ollama
+add_library(cipher_backends
     src/loopback_http.cpp src/frontier_backend.cpp src/claude_cli_transport.cpp
     src/codex_cli_transport.cpp src/cli_transport_common.cpp src/router_backend.cpp
-    src/ollama_backend.cpp
     src/ask_commands.cpp
     src/model_tool_loop.cpp
     src/serve_mode.cpp
     src/abilities.cpp
     src/tutor.cpp
 )
-target_include_directories(cipher_ollama PUBLIC include)
+target_include_directories(cipher_backends PUBLIC include)
 # Vendored single header (nlohmann/json 3.11.3, MIT); SYSTEM keeps its warnings out of /W4.
-target_include_directories(cipher_ollama SYSTEM PRIVATE third_party)
+target_include_directories(cipher_backends SYSTEM PRIVATE third_party)
 find_package(Threads REQUIRED) # serve mode reads stdin on a reader thread (cancel support)
-target_link_libraries(cipher_ollama PUBLIC cipher_assistant cipher_tools cipher_memory_commands cipher_notes cipher_orchestration Threads::Threads)
+target_link_libraries(cipher_backends PUBLIC cipher_assistant cipher_tools cipher_memory_commands cipher_notes cipher_orchestration Threads::Threads)
 if(WIN32)
-    target_link_libraries(cipher_ollama PRIVATE ws2_32)
+    target_link_libraries(cipher_backends PRIVATE ws2_32)
 endif()
 
 if(MSVC)
-    target_compile_options(cipher_ollama PRIVATE /W4 /permissive-)
+    target_compile_options(cipher_backends PRIVATE /W4 /permissive-)
 else()
-    target_compile_options(cipher_ollama PRIVATE -Wall -Wextra -Wpedantic)
+    target_compile_options(cipher_backends PRIVATE -Wall -Wextra -Wpedantic)
 endif()
 
 # ---------------------------------------------------------------------------
 # cipher_llama  â€”  optional in-process llama.cpp backend (v0.6)
 #
-# Off by default so the core build stays dependency-free. When ON, CMake fetches the
+# llama.cpp is the default local backend (ON). Pass -DCIPHER_WITH_LLAMA=OFF for a
+# frontier-only build with no download. When ON, CMake fetches the
 # pinned llama.cpp source release below and checks its SHA-256. For an offline build,
 # pass -DFETCHCONTENT_SOURCE_DIR_LLAMA_CPP=<path to an unpacked llama.cpp v0.7.0>.
 # No model is downloaded; the owner sets llama_model_path in cipher.conf.
 # ---------------------------------------------------------------------------
-option(CIPHER_WITH_LLAMA "Build the in-process llama.cpp backend" OFF)
+option(CIPHER_WITH_LLAMA "Build the in-process llama.cpp backend (default local backend)" ON)
 
 if(CIPHER_WITH_LLAMA)
     if(CMAKE_VERSION VERSION_LESS 3.24)
@@ -268,7 +268,7 @@ endif()
 # cipher  â€”  main executable
 # ---------------------------------------------------------------------------
 add_executable(cipher src/main.cpp)
-target_link_libraries(cipher PRIVATE cipher_core cipher_config cipher_logger cipher_memory_commands cipher_tools cipher_ollama cipher_openclaw cipher_orchestration cipher_notes)
+target_link_libraries(cipher PRIVATE cipher_core cipher_config cipher_logger cipher_memory_commands cipher_tools cipher_backends cipher_openclaw cipher_orchestration cipher_notes)
 if(CIPHER_WITH_LLAMA)
     target_link_libraries(cipher PRIVATE cipher_llama)
 endif()
@@ -344,39 +344,35 @@ if(BUILD_TESTING)
     add_test(NAME cipher_openclaw_tests COMMAND cipher_openclaw_tests)
 
     add_executable(cipher_router_tests tests/test_router_backend.cpp)
-    target_link_libraries(cipher_router_tests PRIVATE cipher_ollama cipher_config)
+    target_link_libraries(cipher_router_tests PRIVATE cipher_backends cipher_config)
     target_include_directories(cipher_router_tests SYSTEM PRIVATE third_party)
     add_test(NAME cipher_router_tests COMMAND cipher_router_tests)
 
     add_executable(cipher_claude_cli_transport_tests tests/test_claude_cli_transport.cpp)
-    target_link_libraries(cipher_claude_cli_transport_tests PRIVATE cipher_ollama cipher_orchestration cipher_config)
+    target_link_libraries(cipher_claude_cli_transport_tests PRIVATE cipher_backends cipher_orchestration cipher_config)
     target_include_directories(cipher_claude_cli_transport_tests SYSTEM PRIVATE third_party)
     add_test(NAME cipher_claude_cli_transport_tests COMMAND cipher_claude_cli_transport_tests)
 
     add_executable(cipher_codex_cli_transport_tests tests/test_codex_cli_transport.cpp)
-    target_link_libraries(cipher_codex_cli_transport_tests PRIVATE cipher_ollama cipher_orchestration cipher_config)
+    target_link_libraries(cipher_codex_cli_transport_tests PRIVATE cipher_backends cipher_orchestration cipher_config)
     target_include_directories(cipher_codex_cli_transport_tests SYSTEM PRIVATE third_party)
     add_test(NAME cipher_codex_cli_transport_tests COMMAND cipher_codex_cli_transport_tests)
 
-    add_executable(cipher_ollama_tests tests/test_ollama_backend.cpp)
-    target_link_libraries(cipher_ollama_tests PRIVATE cipher_ollama)
-    add_test(NAME cipher_ollama_tests COMMAND cipher_ollama_tests)
-
     add_executable(cipher_ask_commands_tests tests/test_ask_commands.cpp)
-    target_link_libraries(cipher_ask_commands_tests PRIVATE cipher_ollama)
+    target_link_libraries(cipher_ask_commands_tests PRIVATE cipher_backends)
     add_test(NAME cipher_ask_commands_tests COMMAND cipher_ask_commands_tests)
 
     add_executable(cipher_serve_mode_tests tests/test_serve_mode.cpp)
-    target_link_libraries(cipher_serve_mode_tests PRIVATE cipher_ollama)
+    target_link_libraries(cipher_serve_mode_tests PRIVATE cipher_backends)
     target_include_directories(cipher_serve_mode_tests SYSTEM PRIVATE third_party)
     add_test(NAME cipher_serve_mode_tests COMMAND cipher_serve_mode_tests)
     add_executable(cipher_abilities_tests tests/test_abilities.cpp)
-    target_link_libraries(cipher_abilities_tests PRIVATE cipher_ollama)
+    target_link_libraries(cipher_abilities_tests PRIVATE cipher_backends)
     target_include_directories(cipher_abilities_tests SYSTEM PRIVATE third_party)
     add_test(NAME cipher_abilities_tests COMMAND cipher_abilities_tests)
 
     add_executable(cipher_tutor_tests tests/test_tutor.cpp)
-    target_link_libraries(cipher_tutor_tests PRIVATE cipher_ollama)
+    target_link_libraries(cipher_tutor_tests PRIVATE cipher_backends)
     target_include_directories(cipher_tutor_tests SYSTEM PRIVATE third_party)
     add_test(NAME cipher_tutor_tests COMMAND cipher_tutor_tests WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
 
@@ -386,7 +382,7 @@ if(BUILD_TESTING)
                      -P ${CMAKE_SOURCE_DIR}/tests/serve_repl_regression.cmake)
 
     add_executable(cipher_model_tool_loop_tests tests/test_model_tool_loop.cpp)
-    target_link_libraries(cipher_model_tool_loop_tests PRIVATE cipher_ollama)
+    target_link_libraries(cipher_model_tool_loop_tests PRIVATE cipher_backends)
     add_test(NAME cipher_model_tool_loop_tests COMMAND cipher_model_tool_loop_tests)
 
     add_executable(cipher_orchestration_tests tests/test_orchestration.cpp)
@@ -455,8 +451,6 @@ if(BUILD_TESTING)
     target_link_libraries(cipher_gh_pr_validation PRIVATE cipher_orchestration)
     add_executable(cipher_claude_tool_agent_validation tests/claude_tool_agent_live_validation.cpp)
     target_link_libraries(cipher_claude_tool_agent_validation PRIVATE cipher_orchestration)
-    add_executable(cipher_local_executor_validation tests/local_executor_real_validation.cpp)
-    target_link_libraries(cipher_local_executor_validation PRIVATE cipher_orchestration cipher_ollama)
     add_executable(cipher_orchestration_pipeline_tests tests/test_orchestration_pipeline.cpp)
     target_link_libraries(cipher_orchestration_pipeline_tests PRIVATE cipher_orchestration)
     add_test(NAME cipher_orchestration_pipeline_tests COMMAND cipher_orchestration_pipeline_tests)
@@ -464,7 +458,10 @@ if(BUILD_TESTING)
     # v0.6: in-process llama.cpp backend. Real inference runs only when CIPHER_TEST_GGUF names a model file.
     if(CIPHER_WITH_LLAMA)
         add_executable(cipher_llama_tests tests/test_llama_backend.cpp)
-        target_link_libraries(cipher_llama_tests PRIVATE cipher_llama cipher_ollama cipher_config)
+        target_link_libraries(cipher_llama_tests PRIVATE cipher_llama cipher_backends cipher_config)
         add_test(NAME cipher_llama_tests COMMAND cipher_llama_tests)
+        # Manual only: runs the local executor against a real .gguf model.
+        add_executable(cipher_local_executor_validation tests/local_executor_real_validation.cpp)
+        target_link_libraries(cipher_local_executor_validation PRIVATE cipher_orchestration cipher_llama cipher_backends)
     endif()
 endif()

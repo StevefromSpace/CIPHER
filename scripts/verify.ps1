@@ -4,7 +4,7 @@
 # the Ninja bundled with VS 2022 Build Tools is added to PATH.
 param(
     [string]$BuildDir = (Join-Path $env:LOCALAPPDATA 'cipher-build-ninja'),
-    [switch]$Llama  # also build the in-process llama.cpp backend (llama_model_path); first build downloads llama.cpp
+    [switch]$NoLlama  # frontier-only build: skip the in-process llama.cpp backend (default builds it; first build downloads llama.cpp)
 )
 
 $ErrorActionPreference = 'Stop'
@@ -22,7 +22,7 @@ if (-not (Get-Command ninja.exe -ErrorAction SilentlyContinue)) {
     $env:PATH += ';' + (Join-Path $vsRoot 'Common7\IDE\CommonExtensions\Microsoft\CMake\Ninja')
 }
 
-$llamaFlag = if ($Llama) { 'ON' } else { 'OFF' }
+$llamaFlag = if ($NoLlama) { 'OFF' } else { 'ON' }
 cmake -S $root -B $BuildDir -G Ninja -DCMAKE_BUILD_TYPE=Release "-DCIPHER_WITH_LLAMA=$llamaFlag"
 if ($LASTEXITCODE -ne 0) { throw "CMake configure failed (exit $LASTEXITCODE)" }
 

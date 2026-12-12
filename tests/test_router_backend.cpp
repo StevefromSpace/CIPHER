@@ -339,7 +339,7 @@ void test_invalid_frontier_config_fails_closed() {
 void test_config_keys() {
     check(!cipher::ConfigParser::defaults().router_on, "config: router defaults off");
     check(cipher::ConfigParser::load_from_string("router = off\n").ok(), "config: router=off ok with nothing else");
-    const std::string local = "ollama_port = 11434\n";
+    const std::string local = "llama_model_path = models/tiny.gguf\n";
     const std::string full = local + "router = on\nfrontier_port = 18080\nfrontier_model = m\n";
     const auto good = cipher::ConfigParser::load_from_string(full + "frontier_key_env = MY_KEY\nfrontier_max_requests_day = 5\n");
     check(good.ok() && good.config.router_on && good.config.frontier_port == 18080 &&

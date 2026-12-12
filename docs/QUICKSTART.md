@@ -27,7 +27,7 @@ Codex instead of Claude: install it (`npm i -g @openai/codex`), run `codex login
 
 If the local model is not running, the frontier answers everything (except `local_only` requests, which never leave the machine).
 
-Local model (recommended): download `qwen2.5-3b-instruct-q4_k_m.gguf` (Qwen2.5-3B-Instruct Q4_K_M, about 2.1 GB) from the official Hugging Face repo `Qwen/Qwen2.5-3B-Instruct-GGUF`, build with `powershell -NoProfile -File scripts/verify.ps1 -Llama`, and set `llama_model_path=` to the file. Ollama (`ollama_port`, `ollama_model`) is an optional alternative. Frontier-only mode needs no local model.
+Local model (recommended): download `qwen2.5-3b-instruct-q4_k_m.gguf` (Qwen2.5-3B-Instruct Q4_K_M, about 2.1 GB) from the official Hugging Face repo `Qwen/Qwen2.5-3B-Instruct-GGUF`, put it in `<cipher home>\models\` (the launcher preset picks the first `*.gguf` there) or set `llama_model_path=` to its path. The llama.cpp backend is built by default; `powershell -NoProfile -File scripts/verify.ps1 -NoLlama` skips it. Ollama is no longer supported: `ollama_port` or `ollama_model` makes CIPHER refuse to start. Frontier-only mode (router=on, no `llama_model_path`) needs no local model.
 
 ## Try it
 

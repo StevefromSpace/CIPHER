@@ -103,9 +103,9 @@ CommandResponse CipherCore::execute(const std::string& input) const {
             "CIPHER status\n"
             "  Core: online\n"
             "  Version: " + std::string(version()) + "\n"
-            "  AI runtime: not attached to the core (ask needs ollama_port or llama_model_path in cipher.conf)\n"
+            "  AI runtime: not attached to the core (ask needs llama_model_path or openclaw_path in cipher.conf)\n"
             "  Persistent memory: optional (memory_file in cipher.conf)\n"
-            "  Network access: none in the core (ask may use a loopback-only local Ollama when configured)\n"
+            "  Network access: none in the core (ask runs the configured local model in-process)\n"
             "  Computer-control tools: disabled\n"
             "  External AI-provider dependency: none",
             false};

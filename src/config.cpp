@@ -173,12 +173,9 @@ bool apply_checked_key(const std::string& key, const std::string& value, int lin
         } else {
             result.config.openclaw_path = value;
         }
-    } else if (key == "ollama_model") {
-        if (value.empty()) {
-            result.errors.push_back({line_number, "Invalid ollama_model. Give a model name such as qwen2.5:3b."});
-        } else {
-            result.config.ollama_model = value;
-        }
+    } else if (key == "ollama_port" || key == "ollama_model") {
+        result.errors.push_back({line_number, key + ": Ollama support was removed. "
+                                                  "Use llama_model_path = <path to a .gguf model> instead."});
     } else if (key == "serve_profile") {
         if (find_serve_profile(value) == nullptr) {
             result.errors.push_back({line_number, "Invalid serve_profile '" + value + "'. Use tutor or assistant."});
@@ -195,16 +192,6 @@ bool apply_checked_key(const std::string& key, const std::string& value, int lin
                                                       std::to_string(lo) + " to " + std::to_string(hi) + "."});
         } else {
             (turns ? result.config.tutor_max_turns : result.config.tutor_max_reply_bytes) = n;
-        }
-    } else if (key == "ollama_port") {
-        int port = 0;
-        if (!parse_port(value, port)) {
-            result.errors.push_back({
-                line_number,
-                "Invalid ollama_port '" + value + "'. Use a number from 1 to 65535."
-            });
-        } else {
-            result.config.ollama_port = port;
         }
     } else if (key == "tutor_timeout_seconds") {
         float seconds = 0.0f;
@@ -284,8 +271,8 @@ bool apply_checked_key(const std::string& key, const std::string& value, int lin
 // Rules across keys, checked on the final values so key order does not matter.
 void check_combinations(ConfigResult& result) {
     // One backend serves `ask`. Choosing between two silently would hide which one sees the owner's prompts.
-    if ((result.config.ollama_port != 0) + !result.config.llama.model_path.empty() + !result.config.openclaw_path.empty() > 1) {
-        result.errors.push_back({0, "Set only one of ollama_port, llama_model_path or openclaw_path. `ask` uses one backend."});
+    if (!result.config.llama.model_path.empty() + !result.config.openclaw_path.empty() > 1) {
+        result.errors.push_back({0, "Set only one of llama_model_path or openclaw_path. `ask` uses one backend."});
     }
 
     // Fail closed: the router must not start half configured, or without a local backend to fall back to.
@@ -302,9 +289,9 @@ void check_combinations(ConfigResult& result) {
                                         std::to_string(result.config.llama.context_tokens) + ")."});
     }
 
-    if (result.config.orchestration_agent == "local" && result.config.ollama_port == 0 &&
+    if (result.config.orchestration_agent == "local" &&
         result.config.llama.model_path.empty() && result.config.openclaw_path.empty()) {
-        result.errors.push_back({0, "orchestration_agent=local needs ollama_port, llama_model_path or openclaw_path."});
+        result.errors.push_back({0, "orchestration_agent=local needs llama_model_path or openclaw_path."});
     }
 }
 
@@ -408,8 +395,6 @@ Config ConfigParser::defaults() noexcept {
     cfg.orchestration_worktree_root = "";
     cfg.orchestration_model = "haiku";
     cfg.orchestration_budget = "0.25";
-    cfg.ollama_port = 0;
-    cfg.ollama_model = "qwen2.5:3b";
     cfg.tutor_timeout_seconds = 30.0;
     cfg.model_tool_calls = false;
     cfg.serve_warmup = true;

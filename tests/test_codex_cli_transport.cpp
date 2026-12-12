@@ -177,7 +177,7 @@ void test_prompt_guards_never_launch() {
 }
 
 void test_config() {
-    const std::string local = "ollama_port = 11434\n";
+    const std::string local = "llama_model_path = models/tiny.gguf\n";
     const auto good = cipher::ConfigParser::load_from_string(local + "router = on\nfrontier_transport = codex_cli\n");
     check(good.ok() && good.config.frontier_transport == "codex_cli", "config: codex_cli needs no port or model");
     check(cipher::ConfigParser::load_from_string("router = on\nfrontier_transport = codex_cli\n").ok(),

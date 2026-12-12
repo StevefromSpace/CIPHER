@@ -248,7 +248,7 @@ void test_rig_local_mode() {
     config.worktree_root = f.base / "worktrees";
     config.agent = "local";
     config.local_backend = &b;
-    config.local_family = "ollama";
+    config.local_family = "llama";
 
     b.say("{\"tool\":\"fs.write\",\"path\":\"src/x.cpp\",\"content\":\"x\"}");
     {
@@ -256,7 +256,7 @@ void test_rig_local_mode() {
         JobRecord record;
         record.state = State::Implementation;
         const RoleResult failed = rig.run(Role::Implementation, record);
-        check(failed.event.kind == EventKind::ImplementationFailed && failed.model_family == "ollama",
+        check(failed.event.kind == EventKind::ImplementationFailed && failed.model_family == "llama",
               "rig: non-docs write is denied; family comes from config");
         b.available = false;
         check(!rig.dispatchable(Role::Implementation, record), "rig: unavailable backend is not dispatchable");

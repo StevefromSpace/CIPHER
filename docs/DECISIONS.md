@@ -448,3 +448,10 @@ For full architectural diagrams and long-term philosophical context, see [ARCHIT
 - **Status:** Implemented in the feat/llama-default-local PR, with #167 (docs) and #168 (voice doctor). Owner asked to be free of Ollama (independence charter, VISION).
 - **Decision:** nothing requires or defaults to Ollama. The recommended local runtime is the in-process llama.cpp backend (`llama_model_path`, build with `scripts/verify.ps1 -Llama`); `ollama_port` stays an optional adapter. `router = on` no longer needs a local backend: with none, the frontier answers every non-local_only request under the same caps, and the serve warmup is skipped.
 - **Unchanged:** decision 21 (CIPHER_WITH_LLAMA default OFF, so the default build has no downloads); the model tool loop stays Ollama-only. Deleting the Ollama code or making the llama build default are owner questions.
+
+### 32. Ollama removed; llama.cpp is the default local backend (Owner decision, 2026-12-12)
+- **Status:** Accepted. Supersedes the default in §21 and extends 31.
+- **Decision:** CIPHER no longer contains an Ollama backend. The in-process llama.cpp backend (`llama_model_path`) is built by default (`CIPHER_WITH_LLAMA=ON`); `-DCIPHER_WITH_LLAMA=OFF` gives a frontier-only build with no download. Old `ollama_port`/`ollama_model` keys fail at startup with a message pointing to `llama_model_path`.
+- **Why:** owner wants independence from external runtimes (VISION independence charter). llama.cpp covers what Ollama did: same text tool-call protocol, same serve cancel/timeout behaviour, and it ran Qwen2.5-3B Q4_K_M in-process (loads in 8 s, about 2.2 GB peak).
+- **Cost:** the default build downloads and compiles llama.cpp (heavy on 8 GB RAM; build with low parallelism). CI Build & Test jobs pass OFF to stay fast; the llama.cpp Runtime job tests ON.
+- **Unchanged:** OpenClaw/Dodaios/Leon integrations may still name `ollama/...` models; those are external gateways, not CIPHER dependencies.

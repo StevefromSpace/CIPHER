@@ -153,7 +153,7 @@ void test_validate_and_config() {
     cipher::FrontierConfig http;
     check(!cipher::validate_frontier_config(http).empty(), "validate: http config still needs port, model and key");
 
-    const std::string local = "ollama_port = 11434\n";
+    const std::string local = "llama_model_path = models/tiny.gguf\n";
     const auto good = cipher::ConfigParser::load_from_string(local + "router = on\nfrontier_transport = claude_cli\n");
     check(good.ok() && good.config.frontier_transport == "claude_cli", "config: claude_cli needs no port or model");
     const auto defaulted = cipher::ConfigParser::load_from_string(local);

@@ -1,19 +1,15 @@
 """Read-only voice setup doctor for CIPHER (Windows-first, stdlib only).
 
 Reports what is present and prints exact install commands for what is missing.
-Never installs anything. The only network access is GET to Ollama on loopback.
+Never installs anything and makes no network calls.
 """
 
 import importlib.util
-import json
 import os
 import subprocess
 import sys
-import urllib.request
 
-OLLAMA_DEFAULT_PORT = 11434
 CONFIG_FILE_NAME = "cipher.conf"
-OLLAMA_TIMEOUT_SECONDS = 3
 SAPI_TIMEOUT_SECONDS = 20
 SAPI_VOICE_COUNT_COMMAND = (
     "Add-Type -AssemblyName System.Speech; "
@@ -21,6 +17,7 @@ SAPI_VOICE_COUNT_COMMAND = (
     ".GetInstalledVoices().Count"
 )
 MIN_PYTHON = (3, 9)
+OLLAMA_REMOVED_LINE = "FAIL  ollama_port is no longer supported; use llama_model_path"
 
 # (label, importable module names, pip install command). Any module name counts.
 OPTIONAL_PACKAGES = (
@@ -74,49 +71,6 @@ def check_cipher_exe(repo_root):
     )
 
 
-def parse_ollama_tags(payload_text):
-    """Return sorted model names from an /api/tags JSON payload.
-
-    Raises ValueError on malformed JSON or an unexpected shape.
-    """
-    try:
-        payload = json.loads(payload_text)
-    except json.JSONDecodeError as error:
-        raise ValueError(f"invalid JSON from Ollama: {error}") from error
-    models = payload.get("models") if isinstance(payload, dict) else None
-    if not isinstance(models, list):
-        raise ValueError("Ollama /api/tags has no 'models' list")
-    names = [m.get("name") for m in models if isinstance(m, dict) and m.get("name")]
-    return sorted(names)
-
-
-def fetch_ollama_tags(opener=urllib.request.urlopen, port=OLLAMA_DEFAULT_PORT):
-    """GET the loopback Ollama tag list. Returns (model_names, error_text)."""
-    url = f"http://127.0.0.1:{port}/api/tags"
-    try:
-        with opener(url, timeout=OLLAMA_TIMEOUT_SECONDS) as response:
-            body = response.read(1024 * 1024).decode("utf-8", errors="replace")
-        return parse_ollama_tags(body), None
-    except (OSError, ValueError) as error:
-        return None, str(error)
-
-
-def check_ollama(opener=urllib.request.urlopen, port=OLLAMA_DEFAULT_PORT):
-    """Return (passed, lines) for Ollama reachability and installed models."""
-    models, error = fetch_ollama_tags(opener, port)
-    if error is not None:
-        return False, [
-            f"MISSING  Ollama not reachable at 127.0.0.1:{port} ({error}). "
-            "Start it with: ollama serve"
-        ]
-    if not models:
-        return False, [
-            "MISSING  Ollama reachable but no models. Pull one: ollama pull qwen2.5:3b"
-        ]
-    lines = [f"PASS  Ollama reachable, {len(models)} model(s): {', '.join(models)}"]
-    return True, lines
-
-
 def read_cipher_conf(path):
     """Return {key: value} from a cipher.conf file. Missing file gives {}; '#' lines are comments."""
     try:
@@ -143,14 +97,13 @@ def check_llama_model(model_path):
     return True, f"PASS  llama.cpp model: {model_path}"
 
 
-def check_local_model(config, opener=urllib.request.urlopen):
+def check_local_model(config):
     """Return (passed, lines) for the local model named in cipher.conf.
 
-    ollama_port wins (checked as today, on that port); otherwise llama_model_path; otherwise info only.
+    ollama_port is refused (Ollama was removed); otherwise llama_model_path; otherwise info only.
     """
-    port = config.get("ollama_port")
-    if port:
-        return check_ollama(opener, port=port)
+    if "ollama_port" in config:
+        return False, [OLLAMA_REMOVED_LINE]
     model_path = config.get("llama_model_path")
     if model_path:
         passed, line = check_llama_model(model_path)

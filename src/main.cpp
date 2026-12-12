@@ -17,7 +17,6 @@
 #include "cipher/orchestration/process_runner.hpp"
 #include "cipher/orchestration/job_commands.hpp"
 #include "cipher/notes.hpp"
-#include "cipher/ollama_backend.hpp"
 #include "cipher/openclaw_backend.hpp"
 #include "cipher/router_backend.hpp"
 #include "cipher/serve_mode.hpp"
@@ -75,11 +74,6 @@ bool make_local_backend(const cipher::Config& cfg, cipher::Logger& log,
         cipher::OpenClawConfig openclaw_config;
         openclaw_config.cli_path = cfg.openclaw_path;
         backend = std::make_unique<cipher::OpenClawBackend>(openclaw_config);
-    } else if (cfg.ollama_port != 0) {
-        cipher::OllamaConfig ollama_config;
-        ollama_config.port = cfg.ollama_port;
-        ollama_config.model = cfg.ollama_model;
-        backend = std::make_unique<cipher::OllamaBackend>(ollama_config);
     } else if (!cfg.llama.model_path.empty()) {
 #ifdef CIPHER_WITH_LLAMA
         auto llama = std::make_unique<cipher::LlamaCppBackend>(cfg.llama);
@@ -92,7 +86,7 @@ bool make_local_backend(const cipher::Config& cfg, cipher::Logger& log,
         backend = std::move(llama);
 #else
         std::cerr << "CIPHER: llama_model_path is set, but this build has no llama.cpp backend. "
-                     "Rebuild with -DCIPHER_WITH_LLAMA=ON or remove the key.\n";
+                     "Rebuild without -DCIPHER_WITH_LLAMA=OFF or remove the key.\n";
         return false;
 #endif
     }
@@ -214,7 +208,7 @@ bool make_job_commands(const cipher::Config& cfg, cipher::IAssistantBackend* loc
                 if (cfg.orchestration_agent == "local") {
                     rig.agent = "local";
                     rig.local_backend = local;
-                    rig.local_family = cfg.ollama_port != 0 ? "ollama" : !cfg.llama.model_path.empty() ? "llama" : "openclaw";
+                    rig.local_family = !cfg.llama.model_path.empty() ? "llama" : "openclaw";
                 }
                 factory = [rig](int issue, const std::string& task) {
                     return std::make_unique<cipher::orchestration::ImplementationRig>(rig, issue, task);
@@ -247,7 +241,7 @@ int run_repl(const cipher::Config& cfg, cipher::Logger& log, cipher::MemoryComma
     cipher::CipherCore core;
     std::cout << "CIPHER v" << cipher::CipherCore::version() << '\n';
     std::cout << "Contextual Intelligence Platform for Home, Enterprise & Research\n";
-    std::cout << "Type 'help' to begin. This build runs locally; `ask` needs llama_model_path (or ollama_port) in cipher.conf.\n\n";
+    std::cout << "Type 'help' to begin. This build runs locally; `ask` needs llama_model_path (or openclaw_path) in cipher.conf.\n\n";
 
     std::string input;
     const cipher::NotesExporter notes(cfg.notes_dir);

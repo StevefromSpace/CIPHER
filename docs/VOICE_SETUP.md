@@ -8,7 +8,7 @@ Goal: the cheapest working voice loop for CIPHER, fully local. Nothing here is v
 python integrations\voice\doctor.py
 ```
 
-The doctor only reports. It prints `PASS` or `MISSING` per item, the exact install command for each missing item, and never installs anything. Its only network access is a GET to `http://127.0.0.1:11434/api/tags` (loopback).
+The doctor only reports. It prints `PASS` or `MISSING` per item, the exact install command for each missing item, and never installs anything. It makes no network calls.
 
 ## 1. Text-to-speech: Windows SAPI (zero install)
 
@@ -42,18 +42,18 @@ The `--wake` flag is push-to-talk, not a wake word: press Enter, then speak. The
 
 Keep the microphone check simple: `sounddevice.query_devices()` must list an input device (`max_input_channels > 0`).
 
-## 4. Local model to pull
+## 4. Local model to download
 
-Pull one at a time and measure before pulling another. Thinking mode must be off for latency.
+Try one GGUF at a time and measure before trying another. Thinking mode must be off for latency.
 
-| Model | Why try it | Pull |
-|-------|------------|------|
-| qwen2.5:3b | Already installed; the baseline | (installed) |
-| qwen3.5:4b | Candidate upgrade, unverified | `ollama pull qwen3.5:4b` |
-| gemma4:e2b | Small candidate, unverified | `ollama pull gemma4:e2b` |
-| smaller qwen (for example qwen2.5:1.5b) | Lower latency fallback, unverified | `ollama pull qwen2.5:1.5b` |
+| Model (GGUF) | Why try it | Get it |
+|--------------|------------|--------|
+| Qwen2.5-3B-Instruct Q4_K_M | Baseline, recommended (about 2.1 GB) | Hugging Face `Qwen/Qwen2.5-3B-Instruct-GGUF` |
+| qwen3.5 4B Q4 | Candidate upgrade, unverified | Official GGUF repo; check the file size |
+| gemma4 E2B | Small candidate, unverified | Official GGUF repo |
+| smaller Qwen (for example Qwen2.5-1.5B-Instruct Q4) | Lower latency fallback, unverified | Official GGUF repo |
 
-Thinking mode off: send `"think": false` in the Ollama request body, or set the equivalent flag in the CIPHER config if it exists. Confirm the flag name in the Ollama docs for the installed version before relying on it.
+Put the file in `<cipher home>\models\` (the launcher picks the first `*.gguf` there) or set `llama_model_path` to it. Thinking mode off for latency; the CIPHER flag name for this is unverified (see section 7).
 
 ## 5. RAM budget (8 GB total)
 
@@ -62,15 +62,15 @@ Rough working-set estimates. Measure with Task Manager during a real request; th
 | Component | Approx. RAM | Notes |
 |-----------|-------------|-------|
 | Windows 11 and desktop | 3.0 to 3.5 GB | Baseline before anything runs |
-| Ollama + qwen2.5:3b (Q4) | 2.5 to 3.0 GB | Model file is 1.9 GB |
-| Ollama + qwen3.5:4b (Q4) | 3.0 to 3.8 GB | Estimate; check file size after pull |
-| Ollama + gemma4:e2b | 2.0 to 2.8 GB | Estimate |
+| llama.cpp + Qwen2.5-3B Q4_K_M | 2.5 to 3.0 GB | Model file is about 2.1 GB |
+| llama.cpp + qwen3.5 4B (Q4) | 3.0 to 3.8 GB | Estimate; check file size after pull |
+| llama.cpp + gemma4 E2B | 2.0 to 2.8 GB | Estimate |
 | CIPHER (`cipher --serve`) | under 50 MB | Estimate |
 | faster-whisper tiny (int8) | 0.2 to 0.4 GB | Estimate |
 | faster-whisper base (int8) | 0.4 to 0.6 GB | Estimate |
 | sounddevice, PowerShell SAPI | under 0.1 GB | Estimate |
 
-Rule of thumb: keep a 1.5 GB headroom. Only one LLM at a time. If the model and STT run together, prefer qwen2.5:3b or the smaller model with whisper tiny.
+Rule of thumb: keep a 1.5 GB headroom. Only one LLM at a time. If the model and STT run together, prefer a smaller GGUF with whisper tiny.
 
 ## 6. Latency measurement checklist
 
@@ -82,7 +82,7 @@ Use the `SERVE_REAL_MODEL_CHECK.md` method for the LLM part, then add voice stag
 - [ ] Record reply bytes and sentence count (regex `.`, `!`, `?` followed by space or end), as in the serve check.
 - [ ] Record peak RAM from Task Manager during the run.
 - [ ] Mark anything not measured as unmeasured. Do not copy numbers from this document.
-- [ ] Commit the table with the model name, Ollama version, and date.
+- [ ] Commit the table with the model name, llama.cpp build or release, and date.
 
 ## 7. Known gaps
 

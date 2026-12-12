@@ -27,7 +27,7 @@ if ($Frontier -eq 'auto') { $Frontier = if ($hasClaude) { 'claude' } else { 'cod
 New-Item -ItemType Directory -Force -Path $cipherHome, (Join-Path $cipherHome 'notes'), (Join-Path $cipherHome 'files') | Out-Null
 $conf = Join-Path $cipherHome 'cipher.conf'
 if (-not (Test-Path $conf)) {
-    # Local model: the first .gguf in <home>\models runs in-process (needs a -Llama build). No model = frontier-only.
+    # Local model: the first .gguf in <home>\models runs in-process (the default build includes llama.cpp). No model = frontier-only.
     $gguf = Get-ChildItem -Path (Join-Path $cipherHome 'models') -Filter *.gguf -ErrorAction SilentlyContinue | Select-Object -First 1
     $local = if ($gguf) { @("llama_model_path=$($gguf.FullName -replace '\\', '/')") } else { @() }
     $notes = (Join-Path $cipherHome 'notes') -replace '\\', '/'
