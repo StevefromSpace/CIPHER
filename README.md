@@ -112,8 +112,8 @@ ctest --test-dir build --output-on-failure
 1. Build the executable: `cmake -S . -B build` then `cmake --build build` (produces `cipher.exe` in the build directory).
 2. Write a file named exactly `cipher.conf` (see `cipher.conf.example`) with at least:
    ```
-   ollama_port=11434
-   ollama_model=<your model>
+   llama_model_path=<path to your .gguf file>   # recommended local runtime (build with -DCIPHER_WITH_LLAMA=ON)
+   # optional alternative to llama_model_path: ollama_port=11434 and ollama_model=<your model>
    serve_profile=assistant
    serve_warmup=true
    ```
@@ -181,4 +181,4 @@ To maintain continuity across different models, sessions, and tools, every AI co
 
 ## Development status
 
-This project is experimental and under active development. Do not use it to control important systems or handle secrets. The core has no system-control or general network access. The only network use is a loopback Ollama endpoint when `ollama_port` is set.
+This project is experimental and under active development. Do not use it to control important systems or handle secrets. The core has no system-control or general network access. The only network use is a loopback Ollama endpoint when `ollama_port` is set (optional). The in-process llama.cpp backend (`llama_model_path`) uses no network.

@@ -95,6 +95,7 @@ log_level = info
 # ---------------------------------------------------------------------------
 # ollama_port
 #
+# Optional alternative local runtime; llama_model_path is the recommended one.
 # Optional port of a local Ollama server on 127.0.0.1. Enables the owner-typed
 # `ask <question>` command. CIPHER only sends to 127.0.0.1 and refuses to send
 # if the route is not verified local. Ask sends the typed text, plus a saved
@@ -157,7 +158,7 @@ log_level = info
 # ---------------------------------------------------------------------------
 # llama_model_path
 #
-# Optional path of a local GGUF model file. `ask` then runs the model inside
+# RECOMMENDED local runtime. Optional path of a local GGUF model file. `ask` then runs the model inside
 # CIPHER through llama.cpp: no server, no network. CIPHER never downloads a
 # model; you supply the file. Needs a build with -DCIPHER_WITH_LLAMA=ON.
 # CIPHER refuses to start if the file is missing or not a valid GGUF model.

@@ -15,8 +15,7 @@ Options: `-BuildDir <dir>` (default `%LOCALAPPDATA%\cipher-build-final`), `-SttM
 ## Config (`cipher.conf` in the folder you run from)
 
 ```
-ollama_port=11434
-ollama_model=qwen2.5:3b
+llama_model_path=C:/Users/you/models/qwen2.5-3b-instruct-q4_k_m.gguf
 serve_profile=assistant
 router=on
 frontier_transport=claude_cli
@@ -27,6 +26,8 @@ notes_dir=C:/Users/you/cipher-home/notes
 Codex instead of Claude: install it (`npm i -g @openai/codex`), run `codex login` once, and use `frontier_transport=codex_cli` (drop `frontier_model` to use the Codex default). CIPHER runs `codex exec` read-only with the shell and other tools disabled, no user config and no session files, from the temp folder. It finds the npm install on its own even though the npm `codex.cmd` shim is not launchable without a shell. Fake-runner tests only until a logged-in live call is checked.
 
 If the local model is not running, the frontier answers everything (except `local_only` requests, which never leave the machine).
+
+Local model (recommended): download `qwen2.5-3b-instruct-q4_k_m.gguf` (Qwen2.5-3B-Instruct Q4_K_M, about 2.1 GB) from the official Hugging Face repo `Qwen/Qwen2.5-3B-Instruct-GGUF`, build with `powershell -NoProfile -File scripts/verify.ps1 -Llama`, and set `llama_model_path=` to the file. Ollama (`ollama_port`, `ollama_model`) is an optional alternative. Frontier-only mode needs no local model.
 
 ## Try it
 
