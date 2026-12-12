@@ -217,7 +217,8 @@ void test_codex_agent() {
         in_neutral = in_neutral || (a[i] == "-C" && a[i + 1] == "C:/neutral");
         has_model = has_model || a[i] == "--model";
     }
-    check(read_only && in_neutral && !has_model && a.back().find("TASK: task") != std::string::npos,
+    check(read_only && in_neutral && !has_model && a.back().find("TASK: task") != std::string::npos &&
+              a.back().find("do not use any of your own tools") != std::string::npos,
           "codex agent: read-only, neutral cwd, default model, protocol prompt");
     runner.next.stdout_text = "{\"type\":\"turn.failed\",\"error\":{\"message\":\"x\"}}\n";
     check(throws_runtime([&] { agent.next("task", {}); }) && runner.calls == 2, "codex agent: failed turn throws, no retry");

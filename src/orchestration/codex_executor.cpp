@@ -55,7 +55,8 @@ std::vector<std::string> build_codex_argv(const std::string& executable, const s
     }
     std::vector<std::string> argv{executable, "exec", "--json", "--color", "never", "--skip-git-repo-check",
                                   "--ephemeral", "--ignore-user-config", "--ignore-rules",
-                                  "--sandbox", "read-only", "-C", working_directory};
+                                  "--sandbox", "read-only", "-c", "approval_policy=\"never\"",
+                                  "-C", working_directory};
     for (const char* feature : kDisabledFeatures) {
         argv.push_back("--disable");
         argv.push_back(feature);
