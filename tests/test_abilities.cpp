@@ -220,6 +220,32 @@ void test_reminders() {
     check(ask(off, cipher::kDueRemindersUtterance).empty(), "poll with reminders off is empty");
 }
 
+void test_apps() {
+    const fs::path dir = fresh_dir("apps");
+    const std::string file = (dir / "apps.txt").string();
+    write_file(file, "# my apps\nNotepad = C:/Windows/notepad.exe\nDocs = https://example.com/docs\n");
+    std::vector<std::string> launched;
+    cipher::AbilityContext ctx;
+    ctx.apps_file = file;
+    ctx.launcher = [&](const std::string& t) { launched.push_back(t); return t.find("fail") == std::string::npos; };
+    bool handled = false;
+    check(ask(ctx, "Open notepad.", &handled) == "Opening notepad." && handled && launched.size() == 1 &&
+              launched[0] == "C:/Windows/notepad.exe",
+          "open launches the listed target");
+    check(contains(ask(ctx, "launch DOCS"), "Opening") && launched.back() == "https://example.com/docs", "case-insensitive match");
+    const std::size_t before = launched.size();
+    check(contains(ask(ctx, "open note"), "don't have note") && contains(ask(ctx, "start c:/windows/notepad.exe"), "don't have") &&
+              launched.size() == before,
+          "no fuzzy match, no path or command from the utterance");
+    const std::string longname(200, 'z');
+    check(ask(ctx, "open " + longname).size() < 100, "echoed name is capped");
+    write_file(file, "bad = fail.exe\n");
+    check(contains(ask(ctx, "open bad"), "Couldn't open bad"), "launch failure reported");
+    cipher::AbilityContext off;
+    ask(off, "open notepad", &handled);
+    check(!handled, "apps off falls through to the model");
+}
+
 } // namespace
 
 int main() {
@@ -233,6 +259,7 @@ int main() {
     test_serve_answers_intents_without_backend();
     test_system_status();
     test_reminders();
+    test_apps();
     std::cout << "\n" << g_passes << " passed, " << g_failures << " failed\n";
     return g_failures == 0 ? 0 : 1;
 }

@@ -116,6 +116,7 @@ const StringKey kStringKeys[] = {
     {"cipher_files_dir", &Config::cipher_files_dir},
     {"jarvis_files_dir", &Config::cipher_files_dir},  // old name, still accepted
     {"frontier_usage_file", &Config::frontier_usage_file},
+    {"cipher_apps_file", &Config::cipher_apps_file},  // absolute path, checked in apply_table_key
     {"cipher_reminders_file", &Config::cipher_reminders_file},  // absolute path, checked in apply_table_key
 };
 
@@ -132,7 +133,7 @@ const SwitchKey kSwitchKeys[] = {
 bool apply_table_key(const std::string& key, const std::string& value, int line_number, ConfigResult& result) {
     for (const auto& k : kStringKeys) {
         if (key == k.key) {
-            if ((key == "cipher_reminders_file") && !std::filesystem::path(value).is_absolute()) {
+            if ((key == "cipher_reminders_file" || key == "cipher_apps_file") && !std::filesystem::path(value).is_absolute()) {
                 result.errors.push_back({line_number, "Invalid " + key + " '" + value + "'. Use an absolute path."});
                 return true;
             }

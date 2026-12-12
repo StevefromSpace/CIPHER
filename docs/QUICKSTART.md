@@ -46,6 +46,7 @@ Handled locally, no model call, `cipher_abilities=on`:
 - "take a note <text>", "read my notes about <word>" (notes folder, secrets redacted)
 - "system status", "how much memory", "battery", "disk space" (read-only numbers)
 - "remind me in 10 minutes to <thing>", "list reminders" (file `reminders.txt`; the voice loop polls and speaks due ones)
+- "open <name>" (only names listed in your `apps.txt`, one `name = target` per line; unknown names are refused)
 - "read file <name>" (read-only, only inside `%USERPROFILE%\cipher-home\files`, 64 KiB cap)
 
 Anything else goes to the model. Commands match fixed starting phrases, so rephrase if it falls through to the model. It cannot run commands, write files, browse, or control the computer. These are not built and need an owner permission design.
