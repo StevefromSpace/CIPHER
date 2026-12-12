@@ -43,7 +43,7 @@ Status values:
 | P9 | Medium | Doctor put `ollama_port` into a URL without validation. | obsolete (Ollama removed, #171) |
 | P10 | Medium | Voice `--config` was not required to be named `cipher.conf`. | fixed (#173) |
 | P11 | Medium | Launcher picked the first `cipher.exe` found recursively. | fixed (#173) |
-| P12–P19 | Low | NTFS name variants in `validate_safety`; gate files are not write-restricted; unbounded reads; `get_job` swallows errors; `shell=True` paths; Whisper downloads by model name; `%*` in .bat files. | open, partly fixed with P1–P11 |
+| P12–P19 | Low | NTFS name variants in `validate_safety`; gate files are not write-restricted; unbounded reads; `get_job` swallows errors; `shell=True` paths; Whisper downloads by model name; `%*` in .bat files. | NTFS name variants fixed (#177, Python and C++ write-scope checks); `get_job` fixed (#173); rest open |
 
 ## Secrets and dependencies
 
