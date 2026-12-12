@@ -24,7 +24,7 @@ Status values:
 | L4 | Low | The usage-file lost update between processes is documented. A write failure in `record_received` is ignored. | write failure now logged (#176); the cross-process lost update stays documented |
 | L5 | Low | Junction swap and hard links inside `cipher_files_dir` (needs write access to that folder). | open |
 | L6 | Low | No `--` before the prompt in the Claude CLI transport (mitigated by leading `-` rejection). | fixed (#174) |
-| L7 | Low | `find_codex_executable` falls back to a user-writable npm folder outside PATH. | open |
+| L7 | Low | `find_codex_executable` falls back to a user-writable npm folder outside PATH. | not changed: `%APPDATA%/npm` is as user-writable as any user PATH entry, and removing the fallback stops Codex launching from a standard npm install. Owner may override. |
 | L8 | Low | POSIX: the prompt in argv is visible in `/proc`. | open |
 | L9 | Low | The 65th serve session clears every session's state. | fixed (#174) |
 
@@ -43,7 +43,7 @@ Status values:
 | P9 | Medium | Doctor put `ollama_port` into a URL without validation. | obsolete (Ollama removed, #171) |
 | P10 | Medium | Voice `--config` was not required to be named `cipher.conf`. | fixed (#173) |
 | P11 | Medium | Launcher picked the first `cipher.exe` found recursively. | fixed (#173) |
-| P12–P19 | Low | NTFS name variants in `validate_safety`; gate files are not write-restricted; unbounded reads; `get_job` swallows errors; `shell=True` paths; Whisper downloads by model name; `%*` in .bat files. | NTFS name variants fixed (#177, Python and C++ write-scope checks); `get_job` fixed (#173); rest open |
+| P12–P19 | Low | NTFS name variants in `validate_safety`; gate files are not write-restricted; unbounded reads; `get_job` swallows errors; `shell=True` paths; Whisper downloads by model name; `%*` in .bat files. | NTFS name variants fixed (#177, Python and C++ write-scope checks); `get_job` fixed (#173); `%*` in .bat, unbounded reads (the dashboard page and `cipher.conf`, both local files) and `shell=True` (config-only input) not changed, because each input already comes from the owner; gate-file write restriction and Whisper model pinning open |
 
 ## Secrets and dependencies
 
