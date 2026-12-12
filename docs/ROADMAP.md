@@ -231,19 +231,14 @@ Each item is opt-in, tested with fakes, and listed in `docs/QUICKSTART.md` when 
 
 | # | Ability | Status |
 |---|---|---|
-| 1 | Timers and reminders ("remind me in 10 minutes to ...") | building; clients poll serve for due reminders, stored in a file |
-| 2 | Open apps, sites and files from an owner-edited list | building; the spoken name only selects an entry |
-| 3 | System status (memory, battery, disk) | building; read-only, answered locally |
-<<<<<<< HEAD
-| 4 | Web search and summary | planned; off by default, self-hosted search on loopback, local summary |
-| 5 | Interactive coding ("fix the bug in this folder") | preview built: `cipher preview <folder> "<task>"` proposes a diff in a throwaway worktree, never commits or pushes; live claude/codex runs need owner approval, `local` is free |
-=======
+| 1 | Timers and reminders ("remind me in 10 minutes to ...") | built; clients poll serve for due reminders, stored in a file |
+| 2 | Open apps, sites and files from an owner-edited list | built; the spoken name only selects an entry |
+| 3 | System status (memory, battery, disk) | built; read-only, answered locally |
 | 4 | Web search | built (Windows): own WinHTTP client, off by default, `web_search_url` set by the owner, results shown not summarised |
-| 5 | Interactive coding ("fix the bug in this folder") | preview only: proposes a diff in a throwaway worktree, never pushes; live runs need owner approval |
->>>>>>> 4b345ef (feat(abilities): CIPHER's own web search (opt-in, WinHTTP))
+| 5 | Interactive coding ("fix the bug in this folder") | preview built: `cipher preview <folder> "<task>"` proposes a diff in a throwaway worktree, never commits or pushes; live claude/codex runs need owner approval, `local` is free |
 | 6 | Calendar and email | planned: read-only `.ics` calendar first; email read and draft only, never send; provider is an owner choice |
 | 7 | Controlling the PC (typing, clicking, shell) | later; needs an owner permission design |
-| 8 | Wake word instead of push-to-talk | planned; optional local engine, push-to-talk stays the default |
+| 8 | Wake word instead of push-to-talk | built: CIPHER's own detector (`--enroll-wake`, `--wake-word`), push-to-talk stays the default; not yet tested with real speech |
 | 9 | Smart home control | later; only if devices exist (for example Home Assistant) |
 
 ### Later: voice, interfaces, planning, learning, and self-improvement
