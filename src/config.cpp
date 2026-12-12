@@ -118,6 +118,7 @@ const StringKey kStringKeys[] = {
     {"frontier_usage_file", &Config::frontier_usage_file},
     {"cipher_apps_file", &Config::cipher_apps_file},  // absolute path, checked in apply_table_key
     {"cipher_reminders_file", &Config::cipher_reminders_file},  // absolute path, checked in apply_table_key
+    {"web_search_url", &Config::web_search_url},  // https + {query}, checked in apply_table_key
 };
 
 // Two-word switches such as on/off or true/false.
@@ -135,6 +136,11 @@ bool apply_table_key(const std::string& key, const std::string& value, int line_
         if (key == k.key) {
             if ((key == "cipher_reminders_file" || key == "cipher_apps_file") && !std::filesystem::path(value).is_absolute()) {
                 result.errors.push_back({line_number, "Invalid " + key + " '" + value + "'. Use an absolute path."});
+                return true;
+            }
+            if (key == "web_search_url" && !value.empty() &&
+                (value.rfind("https://", 0) != 0 || value.find("{query}") == std::string::npos)) {
+                result.errors.push_back({line_number, "Invalid web_search_url '" + value + "'. Use an https:// URL that contains {query}."});
                 return true;
             }
             result.config.*k.field = value;

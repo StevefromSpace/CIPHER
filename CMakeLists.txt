@@ -205,6 +205,7 @@ add_library(cipher_backends
     src/system_status.cpp
     src/reminders.cpp
     src/apps.cpp
+    src/web_search.cpp
     src/tutor.cpp
 )
 target_include_directories(cipher_backends PUBLIC include)
@@ -213,7 +214,7 @@ target_include_directories(cipher_backends SYSTEM PRIVATE third_party)
 find_package(Threads REQUIRED) # serve mode reads stdin on a reader thread (cancel support)
 target_link_libraries(cipher_backends PUBLIC cipher_assistant cipher_tools cipher_memory_commands cipher_notes cipher_orchestration Threads::Threads)
 if(WIN32)
-    target_link_libraries(cipher_backends PRIVATE ws2_32 shell32)
+    target_link_libraries(cipher_backends PRIVATE ws2_32 shell32 winhttp)
 endif()
 
 if(MSVC)

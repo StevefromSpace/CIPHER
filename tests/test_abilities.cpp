@@ -246,6 +246,44 @@ void test_apps() {
     check(!handled, "apps off falls through to the model");
 }
 
+void test_web_search() {
+    std::string seen_url;
+    cipher::AbilityContext ctx;
+    ctx.web_search_url = "https://wiki.test/api?srsearch={query}";
+    ctx.fetcher = [&](const std::string& url, std::string& body) {
+        seen_url = url;
+        body = R"({"query":{"search":[
+          {"title":"Ada Lovelace","snippet":"English <span class=\"searchmatch\">mathematician</span> &amp; writer, &quot;first&quot; programmer&#39;s"},
+          {"title":"Ada &amp; Co","snippet":""},{"title":"Third","snippet":"3"},{"title":"Fourth","snippet":"4"}]}})";
+        return true;
+    };
+    bool handled = false;
+    const std::string reply = ask(ctx, "Search the web for Ada Lovelace?", &handled);
+    check(handled && seen_url == "https://wiki.test/api?srsearch=Ada%20Lovelace", "query is percent-encoded, placeholder filled");
+    check(contains(reply, "Ada Lovelace: English mathematician & writer, \"first\" programmer's") && !contains(reply, "<span") &&
+              contains(reply, "\nAda & Co\n") && contains(reply, "Third") && !contains(reply, "Fourth"),
+          "tags stripped, entities decoded, top 3 only");
+    ask(ctx, "look up a&b/c \xC3\xA9", &handled);
+    check(handled && seen_url == "https://wiki.test/api?srsearch=a%26b%2Fc%20%C3%A9", "everything but unreserved is encoded");
+    ask(ctx, "search for " + std::string(500, 'q'), &handled);
+    check(seen_url.size() < 40 + 200, "query is capped");
+    for (const char* other : {"what is a search engine", "search", "searching for love", "look up"}) {
+        ask(ctx, other, &handled);
+        check(!handled, std::string("not a search: ") + other);
+    }
+    ctx.max_reply_bytes = 30;
+    check(ask(ctx, "search for ada").size() <= 33, "reply is capped");
+    ctx.fetcher = [](const std::string&, std::string&) { return false; };
+    check(contains(ask(ctx, "search for ada"), "couldn't reach"), "fetch failure is friendly");
+    ctx.fetcher = [](const std::string&, std::string& body) { body = "<html>SECRET</html>"; return true; };
+    const std::string bad = ask(ctx, "search for ada");
+    check(contains(bad, "couldn't read") && !contains(bad, "SECRET"), "unparsable answer is not echoed");
+    cipher::AbilityContext off;
+    off.fetcher = ctx.fetcher;
+    ask(off, "search for ada", &handled);
+    check(!handled, "web search off falls through to the model");
+}
+
 } // namespace
 
 int main() {
@@ -260,6 +298,7 @@ int main() {
     test_system_status();
     test_reminders();
     test_apps();
+    test_web_search();
     std::cout << "\n" << g_passes << " passed, " << g_failures << " failed\n";
     return g_failures == 0 ? 0 : 1;
 }
