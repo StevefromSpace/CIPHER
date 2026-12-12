@@ -10,6 +10,7 @@
 
 #include <cstddef>
 #include <string>
+#include <vector>
 
 namespace cipher {
 
@@ -18,6 +19,7 @@ struct AbilityContext {
     std::string notes_dir;            // empty = note intents off
     std::string files_dir;            // cipher_files_dir; empty = read file off
     std::string private_file;         // memory file; never readable through read file
+    std::vector<std::string> other_private_files; // cipher.conf, log, frontier usage file: same rule
     std::size_t max_reply_bytes = 600;
 };
 

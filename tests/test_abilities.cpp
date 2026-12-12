@@ -75,6 +75,9 @@ void test_memory_round_trip() {
     check(cipher::ability_memory_context(&memory, "tell me a joke").empty(), "unrelated prompt gets no memory");
     check(contains(ask(ctx, "forget parking"), "Forgot"), "forget removes a single match");
     check(contains(ask(ctx, "what do you remember about parking"), "don't remember"), "forgotten fact is gone");
+    memory.execute("remember tutor_s1_topic parking tutor injected");
+    check(!contains(cipher::ability_memory_context(&memory, "where is my parking spot"), "injected"),
+          "tutor_ session state is never injected as an owner fact");
     fs::remove_all(dir);
 }
 
@@ -132,6 +135,10 @@ void test_read_file_is_confined_and_redacted() {
     check(contains(ask(ctx, "read file missing.txt"), "can't read"), "missing file fails closed");
     write_file(root / "docs" / "big.txt", std::string(70 * 1024, 'a'));
     check(contains(ask(ctx, "read file big.txt"), "can't read"), "oversize file refused");
+    write_file(root / "docs" / "cipher.conf", "frontier_model = secret-config");
+    ctx.other_private_files = {(root / "docs" / "cipher.conf").string(), (root / "docs" / "cipher.log").string()};
+    check(!contains(ask(ctx, "read file cipher.conf"), "secret-config"), "read file refuses other private files");
+    check(contains(ask(ctx, "read file plan.txt"), "Ship on Friday"), "other private files do not block normal files");
     cipher::AbilityContext off;
     check(contains(ask(off, "read file plan.txt"), "cipher_files_dir"), "read file off fails closed");
     fs::remove(root.parent_path() / "cipher_abilities_outside.txt");

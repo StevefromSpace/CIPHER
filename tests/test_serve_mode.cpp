@@ -3,6 +3,7 @@
 
 #include <nlohmann/json.hpp>
 
+#include <atomic>
 #include <chrono>
 #include <condition_variable>
 #include <filesystem>
@@ -396,7 +397,89 @@ void test_rejected_requests_do_not_persist_state() {
     std::filesystem::remove(file);
 }
 
+// Feeds one line at a time, waiting until the backend has answered the previous line, so the 64-line
+// queue cap never answers busy (the reader thread would otherwise outrun the loop on slow CI machines).
+class PacedBackend : public ScriptedBackend {
+public:
+    std::atomic<int> done{0};
+    std::vector<std::string> prompts;
+    cipher::AssistantResponse execute_request(const cipher::AssistantRequest& request) override {
+        cipher::AssistantResponse r = ScriptedBackend::execute_request(request);
+        prompts.push_back(request.prompt);
+        ++done;
+        return r;
+    }
+};
+
+class PacedLines : public std::streambuf {
+public:
+    PacedLines(std::vector<std::string> lines, const std::atomic<int>& done) : lines_(std::move(lines)), done_(done) {}
+
+protected:
+    int_type underflow() override {
+        if (next_ >= lines_.size()) return traits_type::eof();
+        const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+        while (done_.load() < static_cast<int>(next_) && std::chrono::steady_clock::now() < deadline) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        }
+        current_ = lines_[next_++];
+        setg(&current_[0], &current_[0], &current_[0] + current_.size());
+        return traits_type::to_int_type(current_[0]);
+    }
+
+private:
+    std::vector<std::string> lines_;
+    const std::atomic<int>& done_;
+    std::size_t next_ = 0;
+    std::string current_;
+};
+
+void test_session_cap_evicts_only_the_oldest() {
+    PacedBackend backend;
+    backend.reply.status = cipher::AssistantStatus::Ok;
+    backend.reply.text = "ok";
+    std::vector<std::string> lines;
+    for (int i = 0; i < 65; ++i) {
+        lines.push_back("{\"id\":\"" + std::to_string(i) + "\",\"session\":\"s" + std::to_string(i) +
+                        "\",\"topic\":\"topic" + std::to_string(i) + "x\",\"text\":\"hi\"}\n");
+    }
+    lines.push_back("{\"id\":\"a\",\"session\":\"s1\",\"text\":\"again\"}\n");
+    lines.push_back("{\"id\":\"b\",\"session\":\"s0\",\"text\":\"again\"}\n");
+    PacedLines buffer(lines, backend.done);
+    std::istream in(&buffer);
+    std::ostringstream out;
+    cipher::run_serve(&backend, in, out, 30.0, cipher::ServeOptions{});
+    const auto& p = backend.prompts;
+    check(p.size() == 67 && p[65].find("topic1x") != std::string::npos, "lru: a surviving session is not wiped at the cap",
+          out.str().substr(0, 400));
+    check(p.size() == 67 && p[66].find("topic0x") == std::string::npos, "lru: the oldest session was evicted", "");
+}
+
+void test_remote_memory_context_is_redacted() {
+    const auto file = std::filesystem::temp_directory_path() / "cipher_serve_redact_test.json";
+    std::filesystem::remove(file);
+    cipher::MemoryCommands memory(file.string());
+    memory.open();
+    memory.execute("remember car my parking password = hunter22");
+    cipher::ServeOptions options;
+    options.memory = &memory;
+    options.abilities = true;
+    ScriptedBackend backend;
+    backend.reply.status = cipher::AssistantStatus::Ok;
+    backend.reply.text = "ok";
+    const std::string line = "{\"id\":\"1\",\"text\":\"where is my parking\"}\n";
+    serve(&backend, line, nullptr, options);
+    check(backend.last_request.prompt.find("hunter22") != std::string::npos, "redact: local prompt keeps memory as is", "");
+    options.allow_remote = true;
+    serve(&backend, line, nullptr, options);
+    check(backend.last_request.prompt.find("hunter22") == std::string::npos && backend.last_request.prompt.find("parking") != std::string::npos,
+          "redact: remote-capable prompt scrubs secrets from memory context", backend.last_request.prompt);
+    std::filesystem::remove(file);
+}
+
 int main() {
+    test_session_cap_evicts_only_the_oldest();
+    test_remote_memory_context_is_redacted();
     test_rejected_requests_do_not_persist_state();
     test_ok_reply_echoes_id();
     test_bad_requests_never_dispatch_or_crash();

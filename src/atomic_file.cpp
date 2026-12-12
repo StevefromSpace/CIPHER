@@ -1,6 +1,7 @@
 #include "cipher/atomic_file.hpp"
 
 #include <atomic>
+#include <random>
 #include <filesystem>
 #include <fstream>
 
@@ -25,7 +26,7 @@ std::string unique_temp_path(const std::string& filepath) {
 #else
     const unsigned long pid = static_cast<unsigned long>(getpid());
 #endif
-    return filepath + ".tmp." + std::to_string(pid) + "." + std::to_string(counter.fetch_add(1));
+    return filepath + ".tmp." + std::to_string(pid) + "." + std::to_string(counter.fetch_add(1)) + "." + std::to_string(std::random_device{}());  // unpredictable suffix
 }
 
 // Forces file (or, on POSIX, directory) data to stable storage. Returns false on failure.

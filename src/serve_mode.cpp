@@ -4,6 +4,7 @@
 #include "cipher/serve_gate.hpp"
 #include "cipher/conversation_history.hpp"
 #include "cipher/abilities.hpp"
+#include "cipher/notes.hpp"
 #include "cipher/tutor.hpp"
 
 #include <nlohmann/json.hpp>
@@ -36,11 +37,12 @@ const std::size_t kMaxPendingCancels = 64;
 const std::size_t kMaxLineBytes = 64 * 1024;  // longer lines are discarded and answered too_long
 const std::size_t kMaxQueuedLines = 64;       // further requests are answered busy
 const std::size_t kMaxTopicBytes = 100;
-const std::size_t kMaxTrackedSessions = 64; // shortcut: wipe-all at the cap, S4 adds real LRU
+const std::size_t kMaxTrackedSessions = 64; // at the cap the least recently used session is evicted
 
 struct TutorState {
     std::string topic;
     std::string level;
+    unsigned long long last_used = 0; // LRU stamp
 };
 
 // Lines from the reader thread plus cancel ids. Cancel lines never enter the queue.
@@ -86,6 +88,7 @@ struct ServeContext {
     ServeOptions options;
     ConversationHistory history;
     std::map<std::string, TutorState> states;
+    unsigned long long use_clock = 0;
     Inbox inbox;
     // A cancelled backend call cannot be interrupted; it is kept here and joined before the next dispatch.
     std::thread orphan;
@@ -156,8 +159,15 @@ bool update_state(ServeContext& ctx, const json& request, const std::string& ses
     if (!optional_string(request, "topic", topic) || !optional_string(request, "level", level)) return false;
     if (!level.empty() && !is_tutor_level(level)) return false;
     if (request.contains("level") && level.empty()) return false;
-    if (ctx.states.size() >= kMaxTrackedSessions && ctx.states.count(session) == 0) ctx.states.clear();
+    if (ctx.states.size() >= kMaxTrackedSessions && ctx.states.count(session) == 0) {
+        auto oldest = ctx.states.begin();  // evict the least recently used session only
+        for (auto it = ctx.states.begin(); it != ctx.states.end(); ++it) {
+            if (it->second.last_used < oldest->second.last_used) oldest = it;
+        }
+        ctx.states.erase(oldest);
+    }
     TutorState& state = ctx.states[session];
+    state.last_used = ++ctx.use_clock;
     topic = single_line(topic);
     if (!topic.empty() && !is_blank(topic)) {
         state.topic = topic;
@@ -309,6 +319,7 @@ void handle_line(const std::string& line, ServeContext& ctx, std::ostream& out) 
         abilities.notes_dir = ctx.options.notes_dir;
         abilities.files_dir = ctx.options.files_dir;
         abilities.private_file = ctx.options.memory_file;
+        abilities.other_private_files = ctx.options.other_private_files;
         abilities.max_reply_bytes = ctx.options.max_reply_bytes;
         std::string local_reply;
         if (handle_ability(abilities, utterance, local_reply)) {  // no model call, not recorded in history
@@ -330,10 +341,13 @@ void handle_line(const std::string& line, ServeContext& ctx, std::ostream& out) 
 
     backend_request.budget.max_history_turns = ctx.options.max_turns;
     const TutorState& state = ctx.states[session];
+    // A remote answer may see the memory context, so scrub secrets from it first (owner still decides what is shared).
+    std::string memory_context = ctx.options.abilities ? ability_memory_context(ctx.options.memory, utterance) : std::string();
+    if (ctx.options.allow_remote) memory_context = redact_secrets(memory_context);
     const ConversationHistory::BuildResult built = ctx.history.build_prompt(
         session,
         tutor_system_prompt(state.topic, state.level, ctx.options.profile) +
-            (ctx.options.abilities ? "\n" + ability_memory_context(ctx.options.memory, utterance) : std::string()),
+            (ctx.options.abilities ? "\n" + memory_context : std::string()),
         utterance, backend_request.budget);
     if (!built.ok) {
         write_line(out, id, kTooLongText, "too_long");

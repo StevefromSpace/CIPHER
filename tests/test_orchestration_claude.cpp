@@ -3,6 +3,7 @@
 
 #include "cipher/orchestration/claude_executor.hpp"
 
+#include <algorithm>
 #include <iostream>
 #include <stdexcept>
 #include <string>
@@ -55,8 +56,12 @@ ProcessResult make_process(int exit_code, const std::string& out, bool timed_out
 
 void test_argv_is_fixed_and_bounded() {
     const auto argv = build_claude_argv("claude.exe", "claude-sonnet-5-5", "0.50", "Reply with OK.");
-    check(argv.size() == 12, "argv: fixed length, prompt is one element");
+    check(argv.size() == 16, "argv: fixed length, prompt is one element");
     check(argv[1] == "-p" && argv[2] == "--tools" && argv[3].empty(), "argv: tools disabled with empty value");
+    check(std::find(argv.begin(), argv.end(), "--strict-mcp-config") != argv.end() &&
+              std::find(argv.begin(), argv.end(), "--disable-slash-commands") != argv.end() &&
+              std::find(argv.begin(), argv.end(), "--setting-sources") != argv.end(),
+          "argv: lean flags match the transport");
     check(argv.back() == "Reply with OK.", "argv: prompt is last, passed as a single element");
     bool budget_ok = false;
     for (std::size_t i = 0; i + 1 < argv.size(); ++i) {

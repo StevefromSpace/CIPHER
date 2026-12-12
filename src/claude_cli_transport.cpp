@@ -25,6 +25,7 @@ FrontierTransport make_claude_cli_transport(orchestration::ProcessRunner& runner
             argv.push_back("--model");
             argv.push_back(request.model);
         }
+        argv.push_back("--");  // the prompt can never be parsed as a flag
         argv.push_back(request.prompt);
 
         orchestration::ProcessResult process;
