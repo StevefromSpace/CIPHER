@@ -122,15 +122,6 @@ def check_optional_packages(find_spec=importlib.util.find_spec):
     return results
 
 
-def check_wake_word(wake_word, find_spec=importlib.util.find_spec):
-    """Return (passed, line) for openwakeword, only when --wake-word is in use; None otherwise."""
-    if not wake_word:
-        return None
-    if find_spec("openwakeword") is not None:
-        return True, "PASS  openwakeword importable"
-    return False, "MISSING  openwakeword (needed for --wake-word). Install: python -m pip install openwakeword"
-
-
 def check_sapi(run=subprocess.run):
     """Return (passed, line) for Windows SAPI TTS via System.Speech."""
     if sys.platform != "win32":
@@ -176,7 +167,7 @@ def check_adapter_errors(adapters):
     return results
 
 
-def run_doctor(repo_root, write=print, adapters=None, wake_word=None):
+def run_doctor(repo_root, write=print, adapters=None):
     """Print all checks. Returns the number of MISSING items.
 
     `adapters` ({"STT": stt, "TTS": tts}) optionally adds each live adapter's last_error()."""
@@ -192,9 +183,6 @@ def run_doctor(repo_root, write=print, adapters=None, wake_word=None):
     checks.append(check_sapi())
     checks.append(check_microphone())
     checks.extend(check_adapter_errors(adapters or {}))
-    wake = check_wake_word(wake_word)
-    if wake:
-        checks.append(wake)
     for passed, line in checks:
         write(line)
         missing += 0 if passed else 1
