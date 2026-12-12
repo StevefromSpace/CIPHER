@@ -40,6 +40,25 @@ python -m pip install faster-whisper sounddevice
 
 The `--wake` flag is push-to-talk, not a wake word: press Enter, then speak. The adapter starts a listening turn on Enter (`EnterKeyTrigger`), and the reply is spoken with SAPI. Silero VAD still decides where each utterance ends.
 
+### Optional wake word (CIPHER's own detector)
+
+Push-to-talk stays the default. CIPHER has its own wake-word detector (`integrations/voice/wake.py`): template keyword spotting with MFCC features and DTW matching, numpy only. No third-party wake-word package and no downloaded model. It works for any phrase ("hey cipher" or anything else) because you record the phrase yourself.
+
+```
+python -m pip install numpy
+python -m integrations.voice --enroll-wake C:\cipher\hey_cipher.npz
+python -m integrations.voice --cipher build\Release\cipher.exe --wake-word C:\cipher\hey_cipher.npz
+```
+
+- Enrollment prompts "Say your wake phrase now (take N of 3)", records 3 takes of about 2 s from the mic (`--mic-device` works), trims the silence, and rejects a take that is silent or too short. Say the phrase the same way each time.
+- The file holds the 3 templates and a threshold computed at enrollment (largest template-to-template distance x 1.2). It is a plain numpy `.npz`, loaded without pickle.
+- `--wake-threshold X` overrides the stored threshold (a distance: lower is stricter). Raise it if it misses you, lower it if it triggers on other speech or noise.
+- Detection looks at the last 1.5 s of audio every 250 ms. A sound-level gate skips the matching in silence, and after a trigger it ignores audio for 2 s.
+- Missing, unreadable or invalid template file: a message on stderr and exit code 2.
+- Limits, stated plainly: template matching is speaker-dependent (enroll with the voice and mic you will use) and less robust in noise than trained neural wake-word models. Expect false triggers and misses until you tune `--wake-threshold`; re-enroll in the room where you will use it.
+- CPU cost, measured on the dev machine (numpy 2.5.5): one detection step on 1.5 s of audio against 3 templates takes about 56 ms, run every 250 ms while the room is above the silence gate (roughly 20% of one core while there is sound, about nothing in silence).
+- Status: unit-tested on synthetic audio only. Not verified with a live microphone or a real spoken phrase.
+
 Keep the microphone check simple: `sounddevice.query_devices()` must list an input device (`max_input_channels > 0`).
 
 ## 4. Local model to download
