@@ -73,11 +73,11 @@ void test_memory_round_trip() {
     check(contains(cipher::ability_memory_context(&memory, "where is my parking spot"), "level 3"),
           "relevant memory reaches the prompt");
     check(cipher::ability_memory_context(&memory, "tell me a joke").empty(), "unrelated prompt gets no memory");
+    check(contains(ask(ctx, "forget parking"), "Forgot"), "forget removes a single match");
+    check(contains(ask(ctx, "what do you remember about parking"), "don't remember"), "forgotten fact is gone");
     memory.execute("remember tutor_s1_topic parking tutor injected");
     check(!contains(cipher::ability_memory_context(&memory, "where is my parking spot"), "injected"),
           "tutor_ session state is never injected as an owner fact");
-    check(contains(ask(ctx, "forget parking"), "Forgot"), "forget removes a single match");
-    check(contains(ask(ctx, "what do you remember about parking"), "don't remember"), "forgotten fact is gone");
     fs::remove_all(dir);
 }
 
