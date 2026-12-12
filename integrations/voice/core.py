@@ -139,6 +139,9 @@ class VoiceLoop:
             self.done = True
             return
         if self.state is State.IDLE:
+            feed = getattr(self.trigger, "feed", None)  # wake-word triggers listen to the mic
+            if feed and frame:
+                feed(frame)
             if not self.trigger.fired():
                 return
             self._begin_listening()

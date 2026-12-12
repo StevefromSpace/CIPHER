@@ -253,3 +253,41 @@ class EnterKeyTrigger:
         was = self._event.is_set()
         self._event.clear()
         return was
+
+
+WAKE_CHUNK = 1280  # samples (80 ms at 16 kHz): the chunk size openWakeWord expects
+
+
+def make_wake_predict(name: str):
+    """Load an openWakeWord model; return predict(int16 numpy chunk) -> best score. `name` is a pretrained
+    name (e.g. hey_jarvis) or a path to a custom .onnx model."""
+    try:
+        from openwakeword.model import Model
+    except ImportError as exc:
+        raise AdapterUnavailable("openwakeword is not installed (optional: pip install openwakeword)") from exc
+    model = Model(wakeword_models=[name], inference_framework="onnx")
+    return lambda chunk: max(model.predict(chunk).values(), default=0.0)
+
+
+class WakeWordTrigger:
+    """Fires when the wake word scores >= threshold. Fed mic frames via feed(); fired() reports and clears.
+    predict is injected (see make_wake_predict) so tests need no model."""
+
+    def __init__(self, predict, threshold: float = 0.5):
+        self._predict, self._threshold = predict, threshold
+        self._buf = b""
+        self._fired = False
+
+    def feed(self, frame: bytes) -> None:
+        import numpy as np
+        self._buf += frame
+        size = WAKE_CHUNK * 2
+        while len(self._buf) >= size:
+            chunk, self._buf = self._buf[:size], self._buf[size:]
+            if self._predict(np.frombuffer(chunk, dtype=np.int16)) >= self._threshold:
+                self._fired, self._buf = True, b""
+                return
+
+    def fired(self) -> bool:
+        was, self._fired = self._fired, False
+        return was

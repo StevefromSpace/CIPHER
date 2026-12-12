@@ -52,7 +52,10 @@ def build_real(args):
         tts = PrintTts()
     else:
         tts = EchoTts(tts)
-    trigger = ra.EnterKeyTrigger() if args.wake else AlwaysTrigger()
+    if getattr(args, "wake_predict", None):
+        trigger = ra.WakeWordTrigger(args.wake_predict, args.wake_threshold)
+    else:
+        trigger = ra.EnterKeyTrigger() if args.wake else AlwaysTrigger()
     return mic, vad, stt, tts, trigger
 
 
@@ -81,6 +84,10 @@ def main(argv=None) -> int:
     p.add_argument("--text-mode", action="store_true", help="typed input, printed output; no audio libraries")
     p.add_argument("--wake", action="store_true",
                    help="push-to-talk: press Enter, then speak (real audio mode). Not a wake word")
+    p.add_argument("--wake-word", metavar="NAME",
+                   help="optional local wake word via openWakeWord: a pretrained name (hey_jarvis) or a .onnx path. "
+                        "Needs: pip install openwakeword. Push-to-talk (--wake) stays the default")
+    p.add_argument("--wake-threshold", type=float, default=0.5, help="wake word score needed to fire (default 0.5)")
     p.add_argument("--selftest", action="store_true",
                    help="record 3 s from the mic, print the peak level and what STT heard, then exit")
     p.add_argument("--piper-model", help="path to a Piper .onnx voice (optional)")
@@ -97,6 +104,15 @@ def main(argv=None) -> int:
             p.error("--config file must be named cipher.conf")
     if args.cipher:
         args.cipher = _existing_file_path(p, "--cipher", args.cipher)
+
+    args.wake_predict = None
+    if args.wake_word and not args.text_mode and not args.selftest:
+        from . import real_adapters as ra
+        try:
+            args.wake_predict = ra.make_wake_predict(args.wake_word)
+        except Exception as exc:  # missing package, bad model name/path
+            print(f"[voice] wake word unavailable: {exc}", file=sys.stderr)
+            return 2
 
     if args.selftest:
         from .selftest import run_selftest

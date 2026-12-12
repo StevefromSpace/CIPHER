@@ -40,6 +40,22 @@ python -m pip install faster-whisper sounddevice
 
 The `--wake` flag is push-to-talk, not a wake word: press Enter, then speak. The adapter starts a listening turn on Enter (`EnterKeyTrigger`), and the reply is spoken with SAPI. Silero VAD still decides where each utterance ends.
 
+### Optional local wake word (openWakeWord)
+
+Push-to-talk stays the default. To say a wake word instead of pressing Enter:
+
+```
+python -m pip install openwakeword
+python -m integrations.voice --cipher build\Release\cipher.exe --wake-word hey_jarvis
+```
+
+- `--wake-threshold 0.5` (default) is the score needed to fire; raise it if it triggers on room noise, lower it if it misses you.
+- The pretrained models download on first use (needs network once; the running loop is then fully local).
+- The pretrained openWakeWord models are licensed CC BY-NC-SA 4.0 (non-commercial use only).
+- There is no pretrained "hey cipher". Train a custom model with openWakeWord and pass its path: `--wake-word C:\models\hey_cipher.onnx`.
+- If `openwakeword` is not installed the program exits with "pip install openwakeword"; `python -m integrations.voice.doctor` is unchanged unless the doctor is asked about a wake word (`run_doctor(root, wake_word=...)`).
+- Status: unit-tested with a fake scorer only. Not verified on live audio or with a real model.
+
 Keep the microphone check simple: `sounddevice.query_devices()` must list an input device (`max_input_channels > 0`).
 
 ## 4. Local model to download
