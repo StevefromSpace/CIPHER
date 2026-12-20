@@ -52,4 +52,4 @@ Status values:
 - GitHub Actions are pinned by tag, not SHA. Low risk; fixed (`.github/workflows/ci.yml` pinned to commit SHAs).
 - llama.cpp is pinned with a URL hash. A GGUF file is parsed by native code, so load only models from a trusted source.
 - `.gitignore` lacked `models/` and `frontier_usage*.txt`. Fixed in #171.
-- `mcp>=1.0.0` is unpinned in requirements-dev. Low; open.
+- `mcp>=1.0.0` is unpinned in requirements-dev. Low; fixed (`mcp==2.3.0` pinned in `requirements-dev.txt`).
