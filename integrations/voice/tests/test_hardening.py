@@ -124,6 +124,38 @@ class SttModelTest(unittest.TestCase):
                          "[voice] loading STT model tiny.en (first use may download it from the internet)")
         self.assertEqual(loaded, [("tiny.en",)])
 
+    def test_known_model_passes_pinned_revision_when_supported(self):
+        captured = {}
+
+        def fake_whisper_model(model_size_or_path, device="auto", compute_type="default", revision=None,
+                               local_files_only=False):
+            captured["args"] = (model_size_or_path, device, compute_type, revision, local_files_only)
+            return object()
+
+        fake_fw = types.SimpleNamespace(WhisperModel=fake_whisper_model)
+        with mock.patch.object(real_adapters, "_need",
+                               side_effect=lambda mod, pip: object() if mod == "numpy" else fake_fw):
+            real_adapters.FasterWhisperStt("small.en")
+        self.assertEqual(captured["args"][0], "small.en")
+        self.assertEqual(captured["args"][3], real_adapters.PINNED_STT_REVISIONS["small.en"])
+        self.assertFalse(captured["args"][4])
+
+    def test_local_directory_sets_local_files_only(self):
+        import tempfile
+        captured = {}
+
+        def fake_whisper_model(model_size_or_path, device="auto", compute_type="default", revision=None,
+                               local_files_only=False):
+            captured["args"] = (model_size_or_path, revision, local_files_only)
+            return object()
+
+        fake_fw = types.SimpleNamespace(WhisperModel=fake_whisper_model)
+        with tempfile.TemporaryDirectory() as tmp:
+            with mock.patch.object(real_adapters, "_need",
+                                   side_effect=lambda mod, pip: object() if mod == "numpy" else fake_fw):
+                real_adapters.FasterWhisperStt(tmp)
+        self.assertEqual(captured["args"], (tmp, None, True))
+
 
 class DescribeTest(unittest.TestCase):
     def test_describe_prefixes_type_and_truncates_message(self):
