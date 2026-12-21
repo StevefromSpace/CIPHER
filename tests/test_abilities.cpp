@@ -220,6 +220,69 @@ void test_reminders() {
     check(ask(off, cipher::kDueRemindersUtterance).empty(), "poll with reminders off is empty");
 }
 
+void test_clock_time_reminders() {
+    const fs::path dir = fresh_dir("clock_reminders");
+    const std::string file = (dir / "reminders.txt").string();
+    std::tm base{};
+    base.tm_year = 2026 - 1900;
+    base.tm_mon = 5; // June (no DST transition around June 15)
+    base.tm_mday = 15;
+    base.tm_hour = 14;
+    base.tm_min = 0;
+    base.tm_sec = 0;
+    base.tm_isdst = -1;
+    std::time_t clock = std::mktime(&base);
+    cipher::AbilityContext ctx;
+    ctx.reminders_file = file;
+    ctx.now = [&] { return clock; };
+
+    bool handled = false;
+    check(ask(ctx, "Remind me at 5pm to call mum.", &handled) == "OK, I'll remind you at 17:00 to call mum." && handled,
+          "5pm reminder accepted");
+    check(ask(ctx, "remind me at 5:30 pm to cook", &handled) == "OK, I'll remind you at 17:30 to cook." && handled,
+          "5:30 pm reminder accepted");
+    check(ask(ctx, "remind me at 18:15 to eat", &handled) == "OK, I'll remind you at 18:15 to eat." && handled,
+          "24h reminder accepted");
+    // 9am is already past at 14:00 -> next occurrence is tomorrow 09:00
+    check(ask(ctx, "remind me at 9am to stretch", &handled) == "OK, I'll remind you at 09:00 to stretch." && handled,
+          "past clock time schedules next day");
+    // Exact current time (14:00) also schedules next day
+    check(ask(ctx, "remind me at 14:00 to check in", &handled) == "OK, I'll remind you at 14:00 to check in." && handled,
+          "exact current time schedules next day");
+
+    clock += 2 * 3600 + 59 * 60; // 16:59
+    check(ask(ctx, cipher::kDueRemindersUtterance).empty(), "5pm reminder not due at 16:59");
+    clock += 60; // 17:00
+    check(ask(ctx, cipher::kDueRemindersUtterance) == "Reminder: call mum.", "5pm reminder due at 17:00");
+    clock += 30 * 60; // 17:30
+    check(ask(ctx, cipher::kDueRemindersUtterance) == "Reminder: cook.", "5:30 pm reminder due at 17:30");
+    clock += 45 * 60; // 18:15
+    check(ask(ctx, cipher::kDueRemindersUtterance) == "Reminder: eat.", "18:15 reminder due at 18:15");
+
+    // Advance to next day 08:59 -> 9am reminder not due yet; 09:00 -> due
+    clock += 14 * 3600 + 44 * 60; // 08:59 next day
+    check(ask(ctx, cipher::kDueRemindersUtterance).empty(), "next-day 9am reminder not due at 08:59");
+    clock += 60; // 09:00 next day
+    check(ask(ctx, cipher::kDueRemindersUtterance) == "Reminder: stretch.", "next-day 9am reminder due at 09:00");
+    clock += 5 * 3600; // 14:00 next day
+    check(ask(ctx, cipher::kDueRemindersUtterance) == "Reminder: check in.", "next-day 14:00 reminder due at 14:00");
+
+    // Invalid clock times fall through
+    for (const char* bad : {"remind me at 25:00 to x", "remind me at 13pm to x", "remind me at 5 to x",
+                            "remind me at 12:60pm to x", "remind me at 5pm to   "}) {
+        ask(ctx, bad, &handled);
+        check(!handled, std::string("invalid clock time falls through: ") + bad);
+    }
+
+    // 12am / 12pm edge cases
+    check(ask(ctx, "remind me at 12am to sleep", &handled) == "OK, I'll remind you at 00:00 to sleep." && handled,
+          "12am maps to 00:00");
+    check(ask(ctx, "remind me at 12pm to lunch", &handled) == "OK, I'll remind you at 12:00 to lunch." && handled,
+          "12pm maps to 12:00");
+
+    fs::remove_all(dir);
+}
+
 void test_apps() {
     const fs::path dir = fresh_dir("apps");
     const std::string file = (dir / "apps.txt").string();
@@ -292,6 +355,84 @@ void test_web_search() {
     check(!handled, "web search off falls through to the model");
 }
 
+void test_calendar_ics() {
+    const fs::path root = fresh_dir("calendar");
+    const fs::path ics = root / "cal.ics";
+
+    std::tm base_tm{};
+    base_tm.tm_year = 2026 - 1900;
+    base_tm.tm_mon = 11; // December
+    base_tm.tm_mday = 20;
+    base_tm.tm_hour = 10;
+    base_tm.tm_min = 0;
+    base_tm.tm_sec = 0;
+    base_tm.tm_isdst = -1;
+    const std::time_t now = std::mktime(&base_tm);
+
+    cipher::AbilityContext off;
+    off.now = [now]() { return now; };
+    check(contains(ask(off, "what's on my calendar today?"), "Calendar is off"),
+          "empty cipher_calendar_file reports off");
+
+    cipher::AbilityContext ctx;
+    ctx.now = [now]() { return now; };
+    ctx.calendar_file = ics.string();
+    check(contains(ask(ctx, "what's on my calendar today?"), "couldn't read"),
+          "missing calendar file is friendly");
+
+    {
+        std::ofstream out(ics, std::ios::binary);
+        out << "BEGIN:VCALENDAR\r\n"
+               "VERSION:2.0\r\n"
+               "BEGIN:VEVENT\r\n"
+               "DTSTART;VALUE=DATE:20261220\r\n"
+               "SUMMARY:Winter\\, Solstice\r\n"
+               "END:VEVENT\r\n"
+               "BEGIN:VEVENT\r\n"
+               "DTSTART:20261220T090000\r\n"
+               "DTEND:20261220T093000\r\n"
+               "SUMMARY:Morning Standup\r\n"
+               "END:VEVENT\r\n"
+               "BEGIN:VEVENT\r\n"
+               "DTSTART;TZID=Local:20261220T143000\r\n"
+               "DTEND:20261220T153000\r\n"
+               "SUMMARY:Design\r\n"
+               " Review\r\n"
+               "END:VEVENT\r\n"
+               "BEGIN:VEVENT\r\n"
+               "DTSTART:20261221T110000\r\n"
+               "SUMMARY:Dentist sk-1234567890abcdef1234567890\r\n"
+               "END:VEVENT\r\n"
+               "END:VCALENDAR\r\n";
+    }
+
+    const std::string today = ask(ctx, "What's on my calendar today?");
+    check(contains(today, "all day: Winter, Solstice") && contains(today, "09:00 Morning Standup") &&
+              contains(today, "14:30 DesignReview") && !contains(today, "Dentist"),
+          "today lists all-day + timed events with unescaping and unfolding");
+    check(today.find("all day:") < today.find("09:00") && today.find("09:00") < today.find("14:30"),
+          "today sorts all-day first then chronological");
+
+    const std::string tmrw = ask(ctx, "what is on my calendar tomorrow");
+    check(contains(tmrw, "11:00 Dentist") && !contains(tmrw, "sk-1234567890"),
+          "tomorrow shows tomorrow's event with secrets redacted");
+
+    const std::string next = ask(ctx, "what's my next event?");
+    check(contains(next, "2026-12-20 14:30 DesignReview") && !contains(next, "Morning Standup"),
+          "next event skips past events and picks earliest upcoming");
+
+    std::tm future_tm = base_tm;
+    future_tm.tm_mday = 25;
+    const std::time_t future = std::mktime(&future_tm);
+    ctx.now = [future]() { return future; };
+    check(contains(ask(ctx, "what's on my calendar"), "nothing on your calendar today"),
+          "empty day reports nothing on calendar");
+    check(contains(ask(ctx, "next event"), "no upcoming events"),
+          "no future events reports none");
+
+    fs::remove_all(root);
+}
+
 } // namespace
 
 int main() {
@@ -305,8 +446,10 @@ int main() {
     test_serve_answers_intents_without_backend();
     test_system_status();
     test_reminders();
+    test_clock_time_reminders();
     test_apps();
     test_web_search();
+    test_calendar_ics();
     std::cout << "\n" << g_passes << " passed, " << g_failures << " failed\n";
     return g_failures == 0 ? 0 : 1;
 }

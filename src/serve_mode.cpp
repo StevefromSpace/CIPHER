@@ -320,6 +320,7 @@ void handle_line(const std::string& line, ServeContext& ctx, std::ostream& out) 
         abilities.files_dir = ctx.options.files_dir;
         abilities.private_file = ctx.options.memory_file;
         abilities.reminders_file = ctx.options.reminders_file;
+        abilities.calendar_file = ctx.options.calendar_file;
         abilities.apps_file = ctx.options.apps_file;
         abilities.web_search_url = ctx.options.web_search_url;
         abilities.other_private_files = ctx.options.other_private_files;
