@@ -86,6 +86,43 @@ std::string cut_utf8(std::string s, std::size_t cap, const char* tail = "...") {
     return s.substr(0, cut) + tail;
 }
 
+// Stops at the last sentence end or word boundary before `cap` instead of chopping mid-word.
+std::string trim_reply_boundary(const std::string& s, std::size_t cap) {
+    if (s.size() <= cap) return s;
+    std::size_t cut = cap;
+    while (cut > 0 && (static_cast<unsigned char>(s[cut]) & 0xC0) == 0x80) --cut;
+
+    // Prefer the last sentence end (. ! ? followed by whitespace or at cut, or a newline).
+    for (std::size_t i = cut; i > 0; --i) {
+        const char ch = s[i - 1];
+        if (ch == '\n') {
+            std::size_t end = i - 1;
+            while (end > 0 && s[end - 1] == ' ') --end;
+            if (end > 0) return s.substr(0, end);
+        }
+        if ((ch == '.' || ch == '!' || ch == '?') &&
+            (i == s.size() || std::isspace(static_cast<unsigned char>(s[i])))) {
+            return s.substr(0, i);
+        }
+    }
+
+    // Otherwise stop at the last word boundary before `cut` (or at `cut` if already at a boundary).
+    if (cut < s.size() && std::isspace(static_cast<unsigned char>(s[cut]))) {
+        std::size_t end = cut;
+        while (end > 0 && std::isspace(static_cast<unsigned char>(s[end - 1]))) --end;
+        if (end > 0) return s.substr(0, end) + "...";
+    }
+    for (std::size_t i = cut; i > 0; --i) {
+        if (std::isspace(static_cast<unsigned char>(s[i - 1]))) {
+            std::size_t end = i - 1;
+            while (end > 0 && std::isspace(static_cast<unsigned char>(s[end - 1]))) --end;
+            if (end > 0) return s.substr(0, end) + "...";
+            break;
+        }
+    }
+    return s.substr(0, cut) + "...";
+}
+
 // Query after "search for|search the web for|look up"; empty when the sentence is not a search.
 std::string query_of(const std::string& text) {
     const std::string low = to_lower(text);
@@ -149,7 +186,7 @@ bool web_search_intent(const std::string& url_template, const WebFetcher& fetche
         if (title.empty()) continue;
         lines += (count++ ? "\n" : "") + title + (snippet.empty() ? "" : ": " + snippet);
     }
-    reply = count == 0 ? "I found nothing for that." : cut_utf8(lines, max_reply_bytes);
+    reply = count == 0 ? "I found nothing for that." : trim_reply_boundary(lines, max_reply_bytes);
     return true;
 }
 
