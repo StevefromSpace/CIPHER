@@ -95,17 +95,12 @@ Practical lessons:
 ## 5. Plan: next work, in order
 
 Safe without the owner:
-1. Clock-time reminders ("remind me at 5pm"), with an injectable clock; next occurrence rule.
-2. Dashboard polls `__due_reminders__` like voice does (15 s).
-3. Calendar step 1 (ability 6): read-only local `.ics` file (`cipher_calendar_file`), "what's on
-   today/tomorrow". Own minimal parser, no package.
-4. Web search: parse one more JSON shape only if the owner names a service; snippet trimming at
-   a sentence or word end.
-5. Audit open items in `docs/SECURITY_AUDIT_2026-12-12.md` (L5 junctions/hard links in
-   `cipher_files_dir`, L8 POSIX argv visibility, gate-file write restriction, Whisper model
-   pinning, Actions pinned by SHA) that are not owner-gated.
-6. Real-model latency check of `cipher --serve` with the Qwen 3B GGUF; record numbers in
-   `docs/PROJECT_STATE.md`.
+1. ~~Clock-time reminders ("remind me at 5pm"), with an injectable clock; next occurrence rule.~~ **Done in Draft PR #186** (awaiting owner merge).
+2. ~~Dashboard polls `__due_reminders__` like voice does (15 s).~~ **Done in Draft PR #187** (awaiting owner merge).
+3. ~~Calendar step 1 (ability 6): read-only local `.ics` file (`cipher_calendar_file`), "what's on today/tomorrow". Own minimal parser, no package.~~ **Done in Draft PR #188** (awaiting owner merge).
+4. ~~Web search: parse one more JSON shape only if the owner names a service; snippet trimming at a sentence or word end.~~ **Snippet trimming done in Draft PR #189** (awaiting owner merge).
+5. ~~Audit open items in `docs/SECURITY_AUDIT_2026-12-12.md` (L5 junctions/hard links in `cipher_files_dir`, L8 POSIX argv visibility, gate-file write restriction, Whisper model pinning, Actions pinned by SHA) that are not owner-gated.~~ **L5, gate-file write restriction, Whisper pinning, and Actions SHA pinning done in Draft PR #190** (awaiting owner merge). **L8** (POSIX `/proc` argv visibility) remains open; fixing it requires adding stdin piping to `ProcessRunner` across Win32/POSIX.
+6. Real-model latency check of `cipher --serve` with the Qwen 3B GGUF; record numbers in `docs/PROJECT_STATE.md`. *(Blocked locally: no `.gguf` model or `cipher.conf` present in the workspace.)*
 7. Keep `docs/PROJECT_STATE.md`, this file and the ROADMAP board current after each merge.
 
 Needs the owner first:
