@@ -200,6 +200,12 @@ class TestGitManager(unittest.TestCase):
         finally:
             self.git_mgr.remove_worktree(worktree_path, branch_name)
 
+    def test_validate_safety_blocks_gate_paths(self):
+        """Gate files (tools/pipeline/, scripts/) and restricted paths cannot be modified."""
+        for bad in ["tools/pipeline/confirm_commit.py", "scripts/verify.ps1", ".github/workflows/ci.yml"]:
+            with self.assertRaises(GitSafetyViolation, msg=f"Expected {bad} to be blocked"):
+                self.git_mgr.validate_safety(self.temp_dir, [bad])
+
 
 if __name__ == "__main__":
     unittest.main()

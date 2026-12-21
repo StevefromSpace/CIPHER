@@ -99,6 +99,13 @@ fs::path resolve_under_root(const fs::path& canonical_root, const std::string& a
         throw std::runtime_error(tool + (want_directory ? ": not a directory under the allowed folder."
                                                         : ": not a regular file under the allowed folder."));
     }
+    if (!want_directory) {
+        std::error_code hl_error;
+        const auto links = fs::hard_link_count(current, hl_error);
+        if (hl_error || links > 1) {
+            throw std::runtime_error(tool + " refuses hard-linked files.");
+        }
+    }
 
     // Final check on the canonical result: it must still sit under the canonical root.
     const fs::path canonical_file = fs::canonical(current);
@@ -133,6 +140,11 @@ std::string list_directory(const fs::path& directory, const std::vector<std::str
         const bool is_dir = entry.is_directory(error);
         if (error || (!is_dir && !entry.is_regular_file(error)) || error) continue;
         if (!is_dir && is_private(entry.path(), private_files)) continue;
+        if (!is_dir) {
+            std::error_code hl_error;
+            const auto links = fs::hard_link_count(entry.path(), hl_error);
+            if (hl_error || links > 1) continue;
+        }
         std::string name = entry.path().filename().string();
         // Control characters (including newline) must not reach the model prompt or split a listing line.
         for (char& c : name) if (static_cast<unsigned char>(c) < 0x20 || c == 0x7f) c = '?';

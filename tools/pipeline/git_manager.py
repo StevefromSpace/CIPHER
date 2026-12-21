@@ -160,7 +160,7 @@ class GitManager:
 
     def validate_safety(self, worktree_path: Path, modified_files: List[str]) -> None:
         """Safety check to ensure critical repository boundaries and paths are preserved."""
-        restricted_prefixes = [".git/", ".github/"]
+        restricted_prefixes = [".git/", ".github/", "tools/pipeline/", "scripts/"]
         resolved_wt = Path(worktree_path).resolve()
 
         for f in modified_files:
