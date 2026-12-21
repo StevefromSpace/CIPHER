@@ -114,17 +114,40 @@ class EnergyVad:
         return loud
 
 
+PINNED_STT_REVISIONS = {
+    "tiny.en": "0d3d19a32d3338f10357c0889762bd8d64bbdeba",
+    "base.en": "3d3d5dee26484f91867d81cb899cfcf72b96be6c",
+    "small.en": "d1d751a5f8271d482d14ca55d9e2deeebbae577f",
+    "medium.en": "a29b04bd15381511a9af671baec01072039215e3",
+}
+
+
 class FasterWhisperStt:
     def __init__(self, model: str = "small.en", hotwords: Optional[str] = None, vad_filter: bool = False):
-        """`model` is a faster-whisper model name (downloaded on first use) or a local model directory.
+        """`model` is a pinned faster-whisper model name (or `repo@sha`) or a local model directory.
         `hotwords` (space-separated terms) and `vad_filter` are passed only if this faster-whisper accepts them.
         Hotwords without vad_filter can make Whisper invent the word in noise, so hotwords imply vad_filter."""
         self._last_error: Optional[str] = None
         self._hotwords, self._vad_filter = hotwords, vad_filter or bool(hotwords)
         self._np = _need("numpy", "numpy")
         fw = _need("faster_whisper", "faster-whisper")
+        kwargs = {"device": "cpu", "compute_type": "int8"}
+        try:
+            accepted = inspect.signature(fw.WhisperModel).parameters
+        except (TypeError, ValueError):
+            accepted = {}
+        model_arg = model
+        if os.path.isdir(model):
+            if "local_files_only" in accepted:
+                kwargs["local_files_only"] = True
+        elif "@" in model:
+            model_arg, rev = model.rsplit("@", 1)
+            if "revision" in accepted:
+                kwargs["revision"] = rev
+        elif model in PINNED_STT_REVISIONS and "revision" in accepted:
+            kwargs["revision"] = PINNED_STT_REVISIONS[model]
         print(f"[voice] loading STT model {model} (first use may download it from the internet)", file=sys.stderr)
-        self._model = fw.WhisperModel(model, device="cpu", compute_type="int8")
+        self._model = fw.WhisperModel(model_arg, **kwargs)
 
     def transcribe(self, frames: List[bytes]) -> str:
         pcm = self._np.frombuffer(b"".join(frames), dtype=self._np.int16).astype(self._np.float32) / 32768.0

@@ -26,6 +26,7 @@ struct AbilityContext {
     std::string private_file;         // memory file; never readable through read file
     std::vector<std::string> other_private_files; // cipher.conf, log, frontier usage file, reminders: same rule
     std::string reminders_file;       // cipher_reminders_file; empty = reminders off
+    std::string calendar_file;        // cipher_calendar_file; empty = calendar off
     std::string apps_file;            // cipher_apps_file; empty = open <app> off
     std::string web_search_url;       // web_search_url (https, has {query}); empty = web search off
     WebFetcher fetcher;               // test hook; null = http_get

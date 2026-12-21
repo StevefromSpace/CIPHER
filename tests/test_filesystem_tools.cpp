@@ -279,6 +279,18 @@ void test_private_files_are_refused(const Sandbox& sandbox) {
               "Expected Denied for a hard link alias");
     }
 
+    // Any hard-linked file inside the allowed root is refused, even if it points to a non-private outside file.
+    error.clear();
+    fs::create_hard_link(sandbox.outside / "secret.txt", sandbox.root / "outside_link.txt", error);
+    if (error) {
+        std::cout << "SKIP: hard-link outside (cannot create hard link: " << error.message() << ")\n";
+    } else {
+        const cipher::ToolResult outside_link = call(registry, "outside_link.txt");
+        check(outside_link.outcome == cipher::ToolOutcome::Denied && !outside_link.executed,
+              "filesystem.read: hard link to an outside file is denied",
+              "Expected Denied for a hard link to an outside file");
+    }
+
     // A private path that did not exist at registration is protected once it appears.
     write_text(sandbox.root / "not-yet-created.conf", "PRIVATE-CONF");
     const cipher::ToolResult later = call(registry, "not-yet-created.conf");

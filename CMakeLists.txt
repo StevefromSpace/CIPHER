@@ -204,6 +204,7 @@ add_library(cipher_backends
     src/abilities.cpp
     src/system_status.cpp
     src/reminders.cpp
+    src/calendar.cpp
     src/apps.cpp
     src/web_search.cpp
     src/tutor.cpp
