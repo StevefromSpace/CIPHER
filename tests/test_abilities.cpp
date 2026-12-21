@@ -220,6 +220,69 @@ void test_reminders() {
     check(ask(off, cipher::kDueRemindersUtterance).empty(), "poll with reminders off is empty");
 }
 
+void test_clock_time_reminders() {
+    const fs::path dir = fresh_dir("clock_reminders");
+    const std::string file = (dir / "reminders.txt").string();
+    std::tm base{};
+    base.tm_year = 2026 - 1900;
+    base.tm_mon = 5; // June (no DST transition around June 15)
+    base.tm_mday = 15;
+    base.tm_hour = 14;
+    base.tm_min = 0;
+    base.tm_sec = 0;
+    base.tm_isdst = -1;
+    std::time_t clock = std::mktime(&base);
+    cipher::AbilityContext ctx;
+    ctx.reminders_file = file;
+    ctx.now = [&] { return clock; };
+
+    bool handled = false;
+    check(ask(ctx, "Remind me at 5pm to call mum.", &handled) == "OK, I'll remind you at 17:00 to call mum." && handled,
+          "5pm reminder accepted");
+    check(ask(ctx, "remind me at 5:30 pm to cook", &handled) == "OK, I'll remind you at 17:30 to cook." && handled,
+          "5:30 pm reminder accepted");
+    check(ask(ctx, "remind me at 18:15 to eat", &handled) == "OK, I'll remind you at 18:15 to eat." && handled,
+          "24h reminder accepted");
+    // 9am is already past at 14:00 -> next occurrence is tomorrow 09:00
+    check(ask(ctx, "remind me at 9am to stretch", &handled) == "OK, I'll remind you at 09:00 to stretch." && handled,
+          "past clock time schedules next day");
+    // Exact current time (14:00) also schedules next day
+    check(ask(ctx, "remind me at 14:00 to check in", &handled) == "OK, I'll remind you at 14:00 to check in." && handled,
+          "exact current time schedules next day");
+
+    clock += 2 * 3600 + 59 * 60; // 16:59
+    check(ask(ctx, cipher::kDueRemindersUtterance).empty(), "5pm reminder not due at 16:59");
+    clock += 60; // 17:00
+    check(ask(ctx, cipher::kDueRemindersUtterance) == "Reminder: call mum.", "5pm reminder due at 17:00");
+    clock += 30 * 60; // 17:30
+    check(ask(ctx, cipher::kDueRemindersUtterance) == "Reminder: cook.", "5:30 pm reminder due at 17:30");
+    clock += 45 * 60; // 18:15
+    check(ask(ctx, cipher::kDueRemindersUtterance) == "Reminder: eat.", "18:15 reminder due at 18:15");
+
+    // Advance to next day 08:59 -> 9am reminder not due yet; 09:00 -> due
+    clock += 14 * 3600 + 44 * 60; // 08:59 next day
+    check(ask(ctx, cipher::kDueRemindersUtterance).empty(), "next-day 9am reminder not due at 08:59");
+    clock += 60; // 09:00 next day
+    check(ask(ctx, cipher::kDueRemindersUtterance) == "Reminder: stretch.", "next-day 9am reminder due at 09:00");
+    clock += 5 * 3600; // 14:00 next day
+    check(ask(ctx, cipher::kDueRemindersUtterance) == "Reminder: check in.", "next-day 14:00 reminder due at 14:00");
+
+    // Invalid clock times fall through
+    for (const char* bad : {"remind me at 25:00 to x", "remind me at 13pm to x", "remind me at 5 to x",
+                            "remind me at 12:60pm to x", "remind me at 5pm to   "}) {
+        ask(ctx, bad, &handled);
+        check(!handled, std::string("invalid clock time falls through: ") + bad);
+    }
+
+    // 12am / 12pm edge cases
+    check(ask(ctx, "remind me at 12am to sleep", &handled) == "OK, I'll remind you at 00:00 to sleep." && handled,
+          "12am maps to 00:00");
+    check(ask(ctx, "remind me at 12pm to lunch", &handled) == "OK, I'll remind you at 12:00 to lunch." && handled,
+          "12pm maps to 12:00");
+
+    fs::remove_all(dir);
+}
+
 void test_apps() {
     const fs::path dir = fresh_dir("apps");
     const std::string file = (dir / "apps.txt").string();
@@ -375,6 +438,7 @@ int main() {
     test_serve_answers_intents_without_backend();
     test_system_status();
     test_reminders();
+    test_clock_time_reminders();
     test_apps();
     test_web_search();
     test_calendar_ics();

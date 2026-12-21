@@ -35,7 +35,7 @@ const log = document.getElementById("log"), input = document.getElementById("t")
 const send = document.getElementById("send"), cancel = document.getElementById("cancel");
 const state = document.getElementById("state");
 const session = "web" + Math.random().toString(36).slice(2, 10);
-let n = 0, current = null;
+let n = 0, current = null, polling = false;
 
 function add(cls, text, meta) {
   const d = document.createElement("div");
@@ -90,6 +90,25 @@ document.getElementById("f").addEventListener("submit", async (e) => {
 cancel.addEventListener("click", () => {
   if (current) post("/api/cancel", {id: current}).catch(() => {});
 });
+
+async function pollReminders() {
+  if (current || polling) return;
+  polling = true;
+  try {
+    const id = "rem" + (++n) + "-" + Math.random().toString(36).slice(2, 8);
+    const r = await post("/api/ask", {id, session, text: "__due_reminders__"});
+    const b = await r.json();
+    if (b.status === "ok" && typeof b.text === "string" && b.text.trim()) {
+      add("bot", b.text, "reminder");
+    }
+  } catch (_) {
+    // Ignore transient poll errors so background checks never clutter the chat log.
+  } finally {
+    polling = false;
+  }
+}
+
+setInterval(pollReminders, 15000);
 </script>
 </body>
 </html>

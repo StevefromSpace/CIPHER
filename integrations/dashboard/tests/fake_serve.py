@@ -46,6 +46,8 @@ while True:
         resp["status"] = "weird"
     if t == "badid":
         resp["id"] = "wrong"
+    if t == "__due_reminders__":
+        resp["text"] = ""
     if t in ("busy", "too_long", "backend_unavailable", "timeout", "bad_request"):
         resp["status"] = t
     send(resp)

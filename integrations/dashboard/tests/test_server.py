@@ -201,5 +201,19 @@ class TestShutdown(DashboardCase):
         self.assertEqual(proc.poll(), 0)  # EOF on stdin, exit 0, not killed
 
 
+class TestReminders(DashboardCase):
+    def test_page_includes_due_reminders_poll_and_endpoint_accepts_it(self):
+        resp, raw = self.request("GET", "/")
+        self.assertEqual(resp.status, 200)
+        html = raw.decode("utf-8")
+        self.assertIn("__due_reminders__", html)
+        self.assertIn("setInterval(pollReminders, 15000)", html)
+
+        status, body = self.ask("__due_reminders__", rid="rem1-abc")
+        self.assertEqual(status, 200)
+        self.assertEqual(body["status"], "ok")
+        self.assertEqual(body["text"], "")
+
+
 if __name__ == "__main__":
     unittest.main()
