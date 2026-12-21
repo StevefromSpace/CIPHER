@@ -347,6 +347,84 @@ void test_web_search() {
     check(!handled, "web search off falls through to the model");
 }
 
+void test_calendar_ics() {
+    const fs::path root = fresh_dir("calendar");
+    const fs::path ics = root / "cal.ics";
+
+    std::tm base_tm{};
+    base_tm.tm_year = 2026 - 1900;
+    base_tm.tm_mon = 11; // December
+    base_tm.tm_mday = 20;
+    base_tm.tm_hour = 10;
+    base_tm.tm_min = 0;
+    base_tm.tm_sec = 0;
+    base_tm.tm_isdst = -1;
+    const std::time_t now = std::mktime(&base_tm);
+
+    cipher::AbilityContext off;
+    off.now = [now]() { return now; };
+    check(contains(ask(off, "what's on my calendar today?"), "Calendar is off"),
+          "empty cipher_calendar_file reports off");
+
+    cipher::AbilityContext ctx;
+    ctx.now = [now]() { return now; };
+    ctx.calendar_file = ics.string();
+    check(contains(ask(ctx, "what's on my calendar today?"), "couldn't read"),
+          "missing calendar file is friendly");
+
+    {
+        std::ofstream out(ics, std::ios::binary);
+        out << "BEGIN:VCALENDAR\r\n"
+               "VERSION:2.0\r\n"
+               "BEGIN:VEVENT\r\n"
+               "DTSTART;VALUE=DATE:20261220\r\n"
+               "SUMMARY:Winter\\, Solstice\r\n"
+               "END:VEVENT\r\n"
+               "BEGIN:VEVENT\r\n"
+               "DTSTART:20261220T090000\r\n"
+               "DTEND:20261220T093000\r\n"
+               "SUMMARY:Morning Standup\r\n"
+               "END:VEVENT\r\n"
+               "BEGIN:VEVENT\r\n"
+               "DTSTART;TZID=Local:20261220T143000\r\n"
+               "DTEND:20261220T153000\r\n"
+               "SUMMARY:Design\r\n"
+               " Review\r\n"
+               "END:VEVENT\r\n"
+               "BEGIN:VEVENT\r\n"
+               "DTSTART:20261221T110000\r\n"
+               "SUMMARY:Dentist sk-1234567890abcdef1234567890\r\n"
+               "END:VEVENT\r\n"
+               "END:VCALENDAR\r\n";
+    }
+
+    const std::string today = ask(ctx, "What's on my calendar today?");
+    check(contains(today, "all day: Winter, Solstice") && contains(today, "09:00 Morning Standup") &&
+              contains(today, "14:30 DesignReview") && !contains(today, "Dentist"),
+          "today lists all-day + timed events with unescaping and unfolding");
+    check(today.find("all day:") < today.find("09:00") && today.find("09:00") < today.find("14:30"),
+          "today sorts all-day first then chronological");
+
+    const std::string tmrw = ask(ctx, "what is on my calendar tomorrow");
+    check(contains(tmrw, "11:00 Dentist") && !contains(tmrw, "sk-1234567890"),
+          "tomorrow shows tomorrow's event with secrets redacted");
+
+    const std::string next = ask(ctx, "what's my next event?");
+    check(contains(next, "2026-12-20 14:30 DesignReview") && !contains(next, "Morning Standup"),
+          "next event skips past events and picks earliest upcoming");
+
+    std::tm future_tm = base_tm;
+    future_tm.tm_mday = 25;
+    const std::time_t future = std::mktime(&future_tm);
+    ctx.now = [future]() { return future; };
+    check(contains(ask(ctx, "what's on my calendar"), "nothing on your calendar today"),
+          "empty day reports nothing on calendar");
+    check(contains(ask(ctx, "next event"), "no upcoming events"),
+          "no future events reports none");
+
+    fs::remove_all(root);
+}
+
 } // namespace
 
 int main() {
@@ -363,6 +441,7 @@ int main() {
     test_clock_time_reminders();
     test_apps();
     test_web_search();
+    test_calendar_ics();
     std::cout << "\n" << g_passes << " passed, " << g_failures << " failed\n";
     return g_failures == 0 ? 0 : 1;
 }

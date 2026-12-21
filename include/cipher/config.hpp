@@ -118,6 +118,7 @@ struct Config {
     std::string web_search_url;              // --serve: https URL with {query}; empty = web search off
     std::string cipher_apps_file;            // --serve: absolute path of the owner-edited apps list; empty = open <app> off
     std::string cipher_reminders_file;       // --serve: absolute path of the reminders file; empty = reminders off
+    std::string cipher_calendar_file;        // --serve: absolute path of a local .ics calendar; empty = calendar off
     bool        model_tool_calls = false;    // Effective with any local backend (llama_model_path or openclaw_path)
     bool        router_on = false;           // router = on; needs frontier_port, frontier_model and a local backend
     std::string frontier_transport = "http"; // http, claude_cli or codex_cli
