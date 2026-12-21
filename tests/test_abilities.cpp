@@ -335,7 +335,15 @@ void test_web_search() {
         check(!handled, std::string("not a search: ") + other);
     }
     ctx.max_reply_bytes = 30;
-    check(ask(ctx, "search for ada").size() <= 33, "reply is capped");
+    const std::string capped = ask(ctx, "search for ada");
+    check(capped.size() <= 33 && !contains(capped, "Ada Lovelace: English math"),
+          "reply is capped at word boundary rather than mid-word");
+    ctx.fetcher = [](const std::string&, std::string& body) {
+        body = R"({"query":{"search":[{"title":"Ada","snippet":"First sentence. Second sentence is much longer than cap."}]}})";
+        return true;
+    };
+    ctx.max_reply_bytes = 35;
+    check(ask(ctx, "search for ada") == "Ada: First sentence.", "reply stops at sentence end before cap");
     ctx.fetcher = [](const std::string&, std::string&) { return false; };
     check(contains(ask(ctx, "search for ada"), "couldn't reach"), "fetch failure is friendly");
     ctx.fetcher = [](const std::string&, std::string& body) { body = "<html>SECRET</html>"; return true; };
