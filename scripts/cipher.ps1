@@ -16,6 +16,14 @@ $cipherHome = Join-Path $env:USERPROFILE 'cipher-home'
 # Older installs used ~/cipher-jarvis; keep using it if it exists (config, notes, memory live there).
 $oldHome = Join-Path $env:USERPROFILE 'cipher-jarvis'
 if ((Test-Path $oldHome) -and -not (Test-Path $cipherHome)) { $cipherHome = $oldHome }
+# Self-contained layout: a cipher-home folder next to the repo keeps data, build and speech model together.
+$top = Split-Path -Parent $root
+if (Test-Path (Join-Path $top 'cipher-home')) {
+    $cipherHome = Join-Path $top 'cipher-home'
+    if (-not $PSBoundParameters.ContainsKey('BuildDir')) { $BuildDir = Join-Path $top 'build' }
+    $localStt = Join-Path $cipherHome "models\stt-$SttModel"
+    if (Test-Path $localStt) { $SttModel = $localStt }
+}
 
 $exe = @((Join-Path $BuildDir 'cipher.exe'), (Join-Path $BuildDir 'Release\cipher.exe')) | Where-Object { Test-Path -LiteralPath $_ -PathType Leaf } | Select-Object -First 1 | ForEach-Object { Get-Item -LiteralPath $_ }
 if (-not $exe) { throw "cipher.exe not found under $BuildDir. Build first (scripts\verify.ps1 -BuildDir <dir>) or pass -BuildDir." }
