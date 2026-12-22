@@ -123,6 +123,21 @@ bool memory_intent(MemoryCommands* memory, const std::string& text, std::string&
     return false;
 }
 
+// "when is my exam" -> the matching memory. Unhandled when nothing matches, so the model still gets it.
+bool when_intent(MemoryCommands* memory, const std::string& text, std::string& reply) {
+    std::string rest;
+    if (memory == nullptr || !strip_prefix(text, {"when is my ", "when's my "}, rest) || rest.size() < 3) return false;
+    std::string found;
+    std::size_t count = 0;
+    for (const Hit& hit : search(*memory, rest)) {
+        if (hit.id.rfind("tutor_", 0) == 0 || count >= kMaxRecalled) continue;
+        found += (count++ ? "; " : "") + hit.content;
+    }
+    if (count == 0) return false;
+    reply = "I remember: " + found + ".";
+    return true;
+}
+
 bool clock_intent(const std::string& text, std::string& reply) {
     const std::string low = to_lower(trim(text));
     for (const char* q : {"what time is it", "what's the time", "what is the time", "tell me the time"}) {
@@ -205,7 +220,8 @@ bool handle_ability(const AbilityContext& ctx, const std::string& utterance, std
            calendar_intent(ctx.calendar_file, ctx.now ? ctx.now() : std::time(nullptr), text, ctx.max_reply_bytes,
                            reply) ||
            apps_intent(ctx.apps_file, ctx.launcher, text, reply) ||
-           web_search_intent(ctx.web_search_url, ctx.fetcher, text, ctx.max_reply_bytes, reply) || memory_intent(ctx.memory, text, reply) || notes_intent(ctx, text, reply) ||
+           web_search_intent(ctx.web_search_url, ctx.fetcher, text, ctx.max_reply_bytes, reply) || memory_intent(ctx.memory, text, reply) ||
+           when_intent(ctx.memory, text, reply) || notes_intent(ctx, text, reply) ||
            file_intent(ctx, text, reply);
 }
 

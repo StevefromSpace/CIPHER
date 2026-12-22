@@ -62,6 +62,49 @@ std::string clean(std::string s) {
     return s;
 }
 
+// Speech-to-text often spells small numbers out. Returns 0 when `word` is not a usable count.
+long long parse_count(const std::string& word) {
+    const std::string low = to_lower(word);
+    if (low == "a" || low == "an") return 1;
+    static const char* const names[] = {"one", "two", "three", "four", "five", "six", "seven", "eight",
+                                        "nine", "ten", "eleven", "twelve"};
+    for (int i = 0; i < 12; ++i) {
+        if (low == names[i]) return i + 1;
+    }
+    if (low == "fifteen") return 15;
+    if (low == "twenty") return 20;
+    if (low == "thirty") return 30;
+    if (low.empty() || low.size() > 6 || low.find_first_not_of("0123456789") != std::string::npos) return 0;
+    return std::atoll(low.c_str());
+}
+
+// Seconds for "<count> <unit>", or 0 when unknown or beyond the limit.
+long long parse_duration(const std::string& number, const std::string& unit) {
+    std::string u = to_lower(unit);
+    if (!u.empty() && u.back() == 's') u.pop_back();
+    const long long per = u == "second" ? 1 : u == "minute" ? 60 : u == "hour" ? 3600 : u == "day" ? 86400 : 0;
+    const long long n = parse_count(number);
+    return n > 0 && n * per <= kMaxDelaySeconds ? n * per : 0;
+}
+
+// True when `text` asks for a timer. `seconds` stays 0 if the length is not understood.
+bool parse_timer(const std::string& text, long long& seconds, std::string& span) {
+    std::string low = to_lower(trim(text));
+    while (!low.empty() && (low.back() == '.' || low.back() == '!' || low.back() == '?')) low.pop_back();
+    for (const std::string polite : {"can you ", "could you ", "please "}) {
+        if (low.compare(0, polite.size(), polite) == 0) low.erase(0, polite.size());
+    }
+    if (low.rfind("set a timer", 0) != 0 && low.rfind("set timer", 0) != 0) return false;
+    std::istringstream words(low.substr(low.find("timer") + 5));
+    std::string head, number, unit, extra;
+    words >> head >> number >> unit >> extra;
+    if (head == "for" && (extra.empty() || extra == "please")) {
+        seconds = parse_duration(number, unit);
+        span = number + " " + unit;
+    }
+    return true;
+}
+
 // "in 10 minutes to call mum" -> seconds 600, what "call mum". Accepts "a"/"an" for one.
 bool parse_remind(const std::string& text, long long& seconds, std::string& what, std::string& span) {
     const std::string low = to_lower(text);
@@ -70,25 +113,10 @@ bool parse_remind(const std::string& text, long long& seconds, std::string& what
     std::istringstream words(text.substr(head.size()));
     std::string number, unit, to;
     if (!(words >> number >> unit >> to) || to_lower(to) != "to") return false;
-    long long n = 0;
-    const std::string ln = to_lower(number);
-    if (ln == "a" || ln == "an") {
-        n = 1;
-    } else {
-        if (ln.empty() || ln.size() > 6 || ln.find_first_not_of("0123456789") != std::string::npos) return false;
-        n = std::atoll(ln.c_str());
-    }
-    std::string u = to_lower(unit);
-    if (!u.empty() && u.back() == 's') u.pop_back();
-    long long per = 0;
-    if (u == "second") per = 1;
-    else if (u == "minute") per = 60;
-    else if (u == "hour") per = 3600;
-    else if (u == "day") per = 86400;
-    if (per == 0 || n <= 0 || n * per > kMaxDelaySeconds) return false;
+    seconds = parse_duration(number, unit);
+    if (seconds == 0) return false;
     std::getline(words, what);
     what = clean(what);
-    seconds = n * per;
     span = number + " " + unit;
     return !what.empty();
 }
@@ -207,21 +235,26 @@ bool reminders_intent(const std::string& file, std::time_t now, const std::strin
     std::string what, span, when_str;
     const bool add_in = parse_remind(text, seconds, what, span);
     const bool add_at = !add_in && parse_remind_at(now, text, at_due, what, when_str);
-    const bool add = add_in || add_at;
+    const bool timer = !add_in && !add_at && parse_timer(text, seconds, span);
+    if (timer && seconds > 0) what = "your " + span + " timer is up";
+    const bool add = add_in || add_at || (timer && seconds > 0);
     const bool list = low == "list reminders" || low == "my reminders" || low == "what are my reminders" ||
                       low == "what reminders do i have";
-    if (!due_poll && !add && !list) return false;
+    if (!due_poll && !add && !list && !timer) return false;
     if (file.empty()) {
         reply = due_poll ? "" : "Reminders are off. Set cipher_reminders_file in cipher.conf.";
         return true;
     }
+    // Answered here so the model cannot claim it set a timer.
+    if (timer && !add) return reply = "I didn't catch the length. Say: set a timer for 5 minutes.", true;
     std::vector<Entry> entries;
     if (!read_entries(file, entries)) return reply = "I can't read the reminders file.", true;
     if (add) {
         if (entries.size() >= kMaxEntries) return reply = "You have too many reminders waiting.", true;
-        const long long due = add_in ? (static_cast<long long>(now) + seconds) : static_cast<long long>(at_due);
+        const long long due = !add_at ? (static_cast<long long>(now) + seconds) : static_cast<long long>(at_due);
         entries.push_back({due, what});
         if (!write_entries(file, entries)) return reply = "I couldn't save that reminder.", true;
+        if (timer) return reply = "OK, timer set for " + span + ".", true;
         reply = add_in ? ("OK, I'll remind you in " + span + " to " + what + ".")
                        : ("OK, I'll remind you at " + when_str + " to " + what + ".");
     } else if (list) {
