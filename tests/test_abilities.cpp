@@ -220,6 +220,34 @@ void test_reminders() {
     check(ask(off, cipher::kDueRemindersUtterance).empty(), "poll with reminders off is empty");
 }
 
+void test_spoken_wording() {
+    const fs::path dir = fresh_dir("wording");
+    cipher::MemoryCommands memory((dir / "memory.json").string());
+    memory.open();
+    cipher::AbilityContext ctx;
+    ctx.memory = &memory;
+    ctx.reminders_file = (dir / "reminders.txt").string();
+    std::time_t now = 1000000;
+    ctx.now = [&now] { return now; };
+    bool handled = false;
+    for (const char* q : {"What's on today?", "what is on today", "what's on tomorrow", "What is on tomorrow?"}) {
+        check(contains(ask(ctx, q, &handled), "Calendar is off") && handled, "short calendar phrasing is local");
+    }
+    check(ask(ctx, "Can you set a timer for five minutes?", &handled) == "OK, timer set for five minutes." && handled,
+          "spoken timer is set");
+    ask(ctx, "please set timer for 1 hour please.", &handled);
+    check(handled && contains(ask(ctx, "list reminders"), "2 reminders"), "polite timer is set");
+    check(contains(ask(ctx, "remind me in ten minutes to stretch"), "in ten minutes"), "number words in reminders");
+    check(contains(ask(ctx, "set a timer for a while", &handled), "set a timer for 5 minutes") && handled,
+          "unclear timer never reaches the model");
+    now += 300;
+    check(ask(ctx, cipher::kDueRemindersUtterance) == "Reminder: your five minutes timer is up.", "timer fires");
+    ask(ctx, "when is my exam?", &handled);
+    check(!handled, "unknown 'when is my' goes to the model");
+    ask(ctx, "remember that my exam is on Friday", &handled);
+    check(contains(ask(ctx, "When is my exam?", &handled), "my exam is on Friday") && handled, "exam answered from memory");
+}
+
 void test_clock_time_reminders() {
     const fs::path dir = fresh_dir("clock_reminders");
     const std::string file = (dir / "reminders.txt").string();
@@ -446,6 +474,7 @@ int main() {
     test_serve_answers_intents_without_backend();
     test_system_status();
     test_reminders();
+    test_spoken_wording();
     test_clock_time_reminders();
     test_apps();
     test_web_search();
