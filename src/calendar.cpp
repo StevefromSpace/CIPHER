@@ -68,13 +68,15 @@ QueryKind classify_query(const std::string& utterance) {
     const std::string low = to_lower(trim_copy(utterance));
     for (const char* q : {"what's on my calendar tomorrow", "what is on my calendar tomorrow",
                           "tomorrow's calendar", "my calendar tomorrow", "my schedule tomorrow",
-                          "what's my schedule tomorrow", "what is my schedule tomorrow"}) {
+                          "what's my schedule tomorrow", "what is my schedule tomorrow",
+                          "what's on tomorrow", "what is on tomorrow"}) {
         if (low == q) return QueryKind::Tomorrow;
     }
     for (const char* q : {"what's on my calendar today", "what is on my calendar today",
                           "what's on my calendar", "what is on my calendar", "today's calendar",
                           "my calendar today", "my schedule today", "what's my schedule today",
-                          "what is my schedule today", "what's my schedule", "what is my schedule"}) {
+                          "what is my schedule today", "what's my schedule", "what is my schedule",
+                          "what's on today", "what is on today"}) {
         if (low == q) return QueryKind::Today;
     }
     for (const char* q : {"what's my next event", "what is my next event", "next event",
