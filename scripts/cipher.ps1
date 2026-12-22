@@ -21,8 +21,9 @@ $exe = @((Join-Path $BuildDir 'cipher.exe'), (Join-Path $BuildDir 'Release\ciphe
 if (-not $exe) { throw "cipher.exe not found under $BuildDir. Build first (scripts\verify.ps1 -BuildDir <dir>) or pass -BuildDir." }
 $hasClaude = [bool](Get-Command claude -ErrorAction SilentlyContinue)
 $hasCodex = [bool](Get-Command codex -ErrorAction SilentlyContinue)
-if (-not ($hasClaude -or $hasCodex)) { throw "Neither 'claude' nor 'codex' is on PATH. Install one CLI and log in once." }
-if ($Frontier -eq 'auto') { $Frontier = if ($hasClaude) { 'claude' } else { 'codex' } }
+# No CLI is fine: a new preset then stays fully local (router off).
+$preset = $Frontier  # ValidateSet forbids assigning 'none' to $Frontier
+if ($Frontier -eq 'auto') { $preset = if ($hasClaude) { 'claude' } elseif ($hasCodex) { 'codex' } else { 'none' } }
 
 New-Item -ItemType Directory -Force -Path $cipherHome, (Join-Path $cipherHome 'notes'), (Join-Path $cipherHome 'files') | Out-Null
 $conf = Join-Path $cipherHome 'cipher.conf'
@@ -37,11 +38,11 @@ if (-not (Test-Path $conf)) {
     $reminders = (Join-Path $cipherHome 'reminders.txt') -replace '\\', '/'
     $appsPath = Join-Path $cipherHome 'apps.txt'
     @(
-        'serve_profile=assistant', 'router=on',
+        'serve_profile=assistant', $(if ($preset -eq 'none') { 'router=off' } else { 'router=on' }),
         "notes_dir=$notes",
         'cipher_abilities=on', "memory_file=$mem", 'memory_deny=share *', "cipher_files_dir=$files",
         "frontier_usage_file=$usage", "cipher_reminders_file=$reminders"
-    ) + $(if (Test-Path $appsPath) { @("cipher_apps_file=" + ($appsPath -replace '\\', '/')) } else { @() }) + $local + $(if ($Frontier -eq 'codex') { @('frontier_transport=codex_cli') } else { @('frontier_transport=claude_cli', 'frontier_model=haiku') }) |
+    ) + $(if (Test-Path $appsPath) { @("cipher_apps_file=" + ($appsPath -replace '\\', '/')) } else { @() }) + $local + $(switch ($preset) { 'codex' { 'frontier_transport=codex_cli' } 'claude' { 'frontier_transport=claude_cli'; 'frontier_model=haiku' } }) |
         Set-Content -Path $conf -Encoding ascii
     Write-Host "[cipher] created $conf"
 }
