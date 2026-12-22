@@ -1,6 +1,6 @@
 # CIPHER quickstart (frontier-optional, DECISIONS 28)
 
-Runs `cipher --serve` with the local `claude` or `codex` CLI as the frontier model. No key, no proxy, no new dependency.
+Runs `cipher --serve` with the local `claude` or `codex` CLI as the frontier model, or fully local when neither is installed. No key, no proxy, no new dependency.
 
 ## One command
 
@@ -10,7 +10,7 @@ scripts\cipher.bat -Wake      # press Enter, then speak
 scripts\cipher.bat -TextMode  # typed input, printed replies, no audio
 ```
 
-Options: `-BuildDir <dir>` (default `%LOCALAPPDATA%\cipher-build-final`), `-SttModel` (default `small.en`), `-Frontier auto|claude|codex` (default `auto`: claude if on PATH, else codex; only used when the preset is created). The script needs `claude` or `codex` on PATH, creates `%USERPROFILE%\cipher-home\cipher.conf` from the frontier-only preset below if missing, uses `%USERPROFILE%\cipher-home\voices\en_US-lessac-medium.onnx` (Piper) when present, else Windows SAPI. Replies are printed as `CIPHER: <text>` as well as spoken. The frontier persona is CIPHER (short spoken sentences, never names the model). Not verified on live audio hardware.
+Options: `-BuildDir <dir>` (default `%LOCALAPPDATA%\cipher-build-final`), `-SttModel` (default `small.en`), `-Frontier auto|claude|codex` (default `auto`: claude if on PATH, else codex, else none; only used when the preset is created). With neither CLI on PATH the new preset has `router=off`, so it needs a `.gguf` model in the models folder. The script creates `%USERPROFILE%\cipher-home\cipher.conf` from the preset below if missing, uses `%USERPROFILE%\cipher-home\voices\en_US-lessac-medium.onnx` (Piper) when present, else Windows SAPI. Replies are printed as `CIPHER: <text>` as well as spoken. The frontier persona is CIPHER (short spoken sentences, never names the model). Not verified on live audio hardware.
 
 ## Config (`cipher.conf` in the folder you run from)
 
