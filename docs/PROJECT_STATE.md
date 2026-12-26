@@ -7,13 +7,19 @@ This document is the authoritative summary of CIPHER's verified state. It provid
 ## 1. Verified Code Baseline & Repository State
 
 * **Repository:** [https://github.com/StevefromSpace/CIPHER](https://github.com/StevefromSpace/CIPHER)
-* **Active Branch:** `main`. Current `main` SHA: `015039e` (handoff doc #185; before that `b8bcf6f` merge of PR #183; CI green, local verify 42/42, 2026-12-12; abilities board + DECISIONS 33 #179, own wake-word detector #180, system status/reminders/apps #181, coding preview #182, own web search #183); before that `8fdba46` (merge of PR #177; audit fixes L2/L4 #176 and P12 #177); before that `57566b9` (merge of PR #174; CI green; local verify 42/42, 2026-12-12; Ollama removed, llama.cpp default ON (#171, DECISIONS 32); security audit fixes #172-#174, record `docs/SECURITY_AUDIT_2026-12-12.md`); before that `1104600` (merge of PR #167; CI green; local verify 44/44 with `-Llama` on the #169 branch, 2026-12-12; Codex live checks passed (#165, `docs/CODING_AGENT_PLAN.md`); Ollama no longer required (#167-#169, DECISIONS 31); before that `3bdedcc` (#162), 43/43 CTest; Codex frontier and pipeline agent (#153, #155), rename to CIPHER (#157), refactors #156/#158-#162; earlier `42d2784` (#149), 41/41; frontier day caps persist via `frontier_usage_file` (#147); live `claude` CLI frontier call verified end to end, see `docs/QUICKSTART.md`). v1.0.0 per `docs/ROADMAP.md` (tag `v1.0.0` and GitHub release published 2026-10-29); Synora serve mode S1-S5 merged since. Handover: `docs/HANDOFF.md`.
-* **Pending Draft PR Stack (2026-12-20, verified locally, awaiting owner merge):**
-  - PR #186 (`feat/clock-time-reminders`): clock-time reminders (`remind me at 5pm`) with injectable clock and next-occurrence rule (`scripts/verify.ps1 -NoLlama`: 43/43 CTest; CI: 5/5 passed).
-  - PR #187 (`feat/dashboard-reminder-polling`): dashboard polls `__due_reminders__` every 15 s (`integrations` unittest: 263 passed, 1 skipped; CI: 5/5 passed).
-  - PR #188 (`feat/calendar-ics-readonly`): read-only local `.ics` calendar ability (`cipher_calendar_file`, `scripts/verify.ps1 -NoLlama`: 43/43 CTest; CI: 5/5 passed).
-  - PR #189 (`feat/web-search-sentence-trim`): web search snippet trimming at sentence/word boundaries (`scripts/verify.ps1 -NoLlama`: 43/43 CTest; CI: 5/5 passed).
-  - PR #190 (`fix/security-audit-open-items`): non-owner-gated security audit fixes (L5 hard-link refusal, gate-file write restriction in `validate_safety`, Whisper model revision pinning, GitHub Actions SHA pinning; `scripts/verify.ps1 -NoLlama`: 43/43 CTest, `integrations`: 264 passed / 1 skipped, `test_git_manager.py`: 11 passed).
+* **Active Branch:** `main`. Current `main` SHA: `bd571cf` (2026-12-21, merge of PRs #186–#191; CI 5/5 green; local `scripts/verify.ps1` with `llama.cpp` enabled: 44/44 CTest passed, `integrations` unittest: 264 passed / 1 skipped, `test_git_manager.py`: 11 passed); before that `015039e` (handoff doc #185) and `b8bcf6f` (#183). v1.0.0 per `docs/ROADMAP.md` (tag `v1.0.0` and GitHub release published 2026-10-29); Synora serve mode S1-S5 merged since. Handover: `docs/HANDOFF.md`.
+* **Merged 2026-12-21 (PRs #186–#191):**
+  - PR #186 (`feat/clock-time-reminders`): clock-time reminders (`remind me at 5pm`) with injectable clock and next-occurrence rule.
+  - PR #187 (`feat/dashboard-reminder-polling`): dashboard polls `__due_reminders__` every 15 s.
+  - PR #188 (`feat/calendar-ics-readonly`): read-only local `.ics` calendar ability (`cipher_calendar_file`).
+  - PR #189 (`feat/web-search-sentence-trim`): web search snippet trimming at sentence/word boundaries.
+  - PR #190 (`fix/security-audit-open-items`): non-owner-gated security audit fixes (L5 hard-link refusal, gate-file write restriction in `validate_safety`, Whisper model revision pinning, GitHub Actions SHA pinning, `mcp==2.3.0` pinning in `requirements-dev.txt`).
+  - PR #191 (`docs/update-state-and-handoff`): updated `docs/PROJECT_STATE.md`, `docs/HANDOFF.md`, and `docs/ROADMAP.md`.
+* **Real-Model `cipher --serve` Latency Benchmark (2026-12-21, local CPU, Windows 11, 8 GB RAM, `qwen2.5-3b-instruct-q4_k_m.gguf`, `router=off`, `cipher_abilities=on`):**
+  - Startup + GGUF model load + local time ability (`"what time is it?"`): `8.050 s` (`status="ok"`, `"It's 19:05."`).
+  - First local model turn (`"Reply with only the word ok."`): `3.890 s` (`status="ok"`).
+  - Warm short local model turns (`"What is 2 plus 2? Reply in one short sentence."`, `"Name one color."`): `5.215 s` and `5.294 s` (`status="ok"`).
+  - Total wall time for 4 sequential requests: `22.995 s` (exit 0, 0 paid/cloud calls).
 * **Historical Hardening Head:** Commit `75ebfd5531bff4c72f0e6cfdc6b64952a983dab5` (`75ebfd5`, `fix(integrations): enforce strict isolation gates and response schemas`), delivered by PR #1 (merged 2026-10-25 per `docs/ROADMAP.md`).
 * **Historical Core Baseline:** Commit `677e8455bd51f760288c122aed97c7cea88ec22b` (`677e845`)
   * **Subject:** `fix: centralize application version reporting`
